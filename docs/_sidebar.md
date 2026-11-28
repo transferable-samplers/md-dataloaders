@@ -1,0 +1,8 @@
+- [Home](/)
+- [Usage](usage.md)
+- [Building Datasets](building-datasets.md)
+- [Encodings](encodings.md)
+- [Permutations](permutations.md)
+- [Energies](energy.md)
+- [Design](design.md)
+- [Contributing](contributing.md)

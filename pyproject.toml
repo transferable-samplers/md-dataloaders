@@ -1,0 +1,156 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "md-dataloaders"
+version = "0.1.0"
+description = "Deterministic, resumable sharded streams of molecular dynamics frames."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "Charlie B. Tan" }]
+requires-python = ">= 3.12"
+dependencies = [
+    "numpy",
+    "grain==0.2.19",  # step_grain: the step stream's worker pool (pinned: relies on mp_prefetch's worker slicing)
+    "huggingface_hub",  # the releases: their PDBs, held-out trajectories and, for a build, trajectories
+]
+
+[project.optional-dependencies]
+preprocessing = ["h5py", "openmm"]  # h5py: the ReplixDB build; openmm: topology (reads the PDBs)
+# md_dataloaders.energy: replix's energies and forces (its own pins bring jax and openmm)
+energy = ["replix @ git+https://github.com/transferable-samplers/replix.git@ff7a0bb87484add03f639c770091de32079dd1ef"]
+test = ["pytest", "openmm", "h5py"]
+dev = ["pre-commit>=3.6", "pytest-cov>=7.0"]
+
+[project.urls]
+Repository = "https://github.com/transferable-samplers/md-dataloaders"
+
+[tool.hatch.metadata]
+allow-direct-references = true  # replix is a git URL
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/md_dataloaders"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+
+[tool.coverage.run]
+source = ["md_dataloaders"]
+branch = true
+omit = ["*/tests/*"]
+
+[tool.coverage.report]
+show_missing = true
+
+# ----------------------------------------
+# Ruff configuration
+# ----------------------------------------
+[tool.ruff]
+exclude = [
+    ".git",
+    ".ipynb_checkpoints",
+    ".mypy_cache",
+    ".pytest_cache",
+    ".ruff_cache",
+    ".venv",
+    ".vscode",
+    "__pypackages__",
+    "build",
+    "dist",
+    "site-packages",
+    "venv",
+]
+
+line-length = 120
+indent-width = 4
+
+# Assume Python 3.12+
+target-version = "py312"
+
+# ----------------------------------------
+# Linting configuration
+# ----------------------------------------
+[tool.ruff.lint]
+select = [
+    # Core flake8
+    "E",      # pycodestyle errors
+    "F",      # pyflakes (logical issues)
+    "W",      # pycodestyle warnings
+
+    # Additional useful plugins
+    "B",      # flake8-bugbear (common bugs, recommended)
+    "I",      # isort (import sorting)
+    "UP",     # pyupgrade (modern Python syntax)
+    "N",      # pep8-naming
+    "S",      # bandit (security rules)
+
+    # Ruff-native rules
+    "ANN",    # flake8-annotations (type annotations)
+    "COM",    # flake8-commas
+    "ISC",    # implicit string concatenation
+    "PT",     # pytest style
+    "PTH",    # pathlib usage recommendations
+    "T10",    # debugger detection (replaces debug-statements hook)
+
+    # Docstrings (pydocstyle)
+    "D",
+]
+
+ignore = [
+    "E203",   # whitespace before ':', black compatibility
+    "E731",   # assigning a lambda to a variable (stylistic preference)
+    "E741",   # ambiguous variable name (L, l, O, etc.) - common in math/science code
+    "S101",   # use of assert
+    "S311",   # pseudo-random generators not suitable for crypto - not doing crypto
+    "COM812", # trailing comma - conflicts with ruff formatter
+    "ANN401", # dynamically typed expressions (Any) are disallowed
+    "N802",   # function name should be lowercase - math notation
+    "N806",   # variable in function should be lowercase - math notation
+    "N803",   # argument name should be lowercase - same reason
+    "PTH123", # open() should be Path.open()
+    "PTH207", # replace glob with Path.glob
+
+    # Docstrings: typically too noisy / not worth enforcing
+    "D100",   # missing docstring in public module
+    "D101",   # missing docstring in public class
+    "D103",   # missing docstring in public function
+    "D104",   # missing docstring in public package (__init__.py)
+    "D105",   # missing docstring in magic method
+    "D107",   # missing docstring in __init__
+]
+
+# Allow fix for all enabled rules (when `--fix` is passed).
+fixable = ["ALL"]
+unfixable = []
+
+# Allow unused variables if underscore-prefixed or common loop indices.
+dummy-variable-rgx = "^(_.*|[ijk])$"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S", "ANN", "D"]
+"src/md_dataloaders/sources/*/build.py" = ["S", "ANN", "D"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.flake8-annotations]
+allow-star-arg-any = true
+suppress-none-returning = false
+
+# ----------------------------------------
+# Formatting (Black-compatible)
+# ----------------------------------------
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+skip-magic-trailing-comma = false
+line-ending = "auto"
+
+# ----------------------------------------
+# Pyrefly configuration
+# ----------------------------------------
+[tool.pyrefly]
+search_path = ["src", "tests"]
