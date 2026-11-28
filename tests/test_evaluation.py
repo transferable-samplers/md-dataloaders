@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 from md_dataloaders.reference import get_reference_data, reference_sequences
+from md_dataloaders.simulation_cfgs import SIMULATION_CFGS
 from md_dataloaders.sources.manypeptides import evaluation as mp_eval
 from md_dataloaders.sources.manypeptides.evaluation import (
     TICA_MEAN_SHAPES,
@@ -121,7 +122,13 @@ def test_reference_data_is_standardised_with_its_composed_system(tmp_path, monke
     np.testing.assert_array_equal(
         ref.system["atom"]["encodings"]["atom_type"], system["atom"]["encodings"]["atom_type"]
     )
-    assert (ref.system["residue"]["encodings"]["temperature"] == 310.0).all()
+    attributes = ref.system["attributes"]
+    assert (float(attributes["temperature"]), int(attributes["num_chains"]), float(attributes["com_r0_nm"])) == (
+        310,
+        1,
+        0,
+    )
+    assert SIMULATION_CFGS[int(attributes["simulation_cfg_idx"])] == "manypeptides"
     none = get_reference_data("manypeptides", "val", "WCEPGLDW", normalization_std=0.5, return_permutations=False,
                               root=tmp_path)  # fmt: skip
     assert "permutations" not in none.system["atom"]

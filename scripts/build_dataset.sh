@@ -5,15 +5,17 @@
 #   SOURCE=replixdb SET=small MAX_RESIDUES=2 scripts/build_dataset.sh     # the quickstart subset
 #   SOURCE=manypeptides scripts/build_dataset.sh
 #
-# The release is streamed from the Hugging Face Hub: a file is downloaded when it is needed and deleted after. A rerun
-# continues where the last one stopped, and a finished build is left alone. Under Slurm: sbatch --wrap, or srun.
+# The release is downloaded from the Hugging Face Hub into DOWNLOAD_DIR and kept there, so a rerun or another build of
+# the same release downloads nothing; delete it yourself once done. A rerun continues where the last one stopped, and
+# a finished build is left alone. Under Slurm: sbatch --wrap, or srun.
 #
 #   SOURCE          replixdb or manypeptides
 #   DST             the directory holding the builds (default $MD_DATALOADERS_ROOT/builds)
 #   WORKERS         processes (default 8); each holds about 2 GB
 #   WORK            scratch space, about the size of the build (default $DST/.<dataset name>.work)
-#   KEEP_DOWNLOADS  a directory to keep the release's files in, so a rerun downloads nothing (default: not kept)
-#   SRC             the release: a Hub dataset (the default) or a local copy of it
+#   DOWNLOAD_DIR    where the release is downloaded and kept (default $MD_DATALOADERS_ROOT/releases/$SOURCE, which
+#                   also holds its pdbs/)
+#   SRC             the release: a Hub dataset (the default) or a local copy of it, read in place
 #   PDB_ROOT        the release's root holding pdbs/: also fill the build's preprocessing cache (needs openmm)
 #   PYTHON          the python to run (default python), with md-dataloaders[preprocessing] installed
 #
@@ -44,7 +46,7 @@ manypeptides)
 esac
 args+=(--workers "${WORKERS:-8}")
 [ -n "${WORK:-}" ] && args+=(--work "$WORK")
-[ -n "${KEEP_DOWNLOADS:-}" ] && args+=(--keep-downloads "$KEEP_DOWNLOADS")
+[ -n "${DOWNLOAD_DIR:-}" ] && args+=(--download-dir "$DOWNLOAD_DIR")
 [ -n "${PDB_ROOT:-}" ] && args+=(--pdb-root "$PDB_ROOT")
 
 exec "${PYTHON:-python}" -m "md_dataloaders.sources.$SOURCE.build" run "${args[@]}"

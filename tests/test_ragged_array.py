@@ -161,11 +161,19 @@ def test_simulations_json(ragged_dir):
     assert [SIMULATION_CFGS[c] for c in meta.sim_to_cfg] == [cfg_of(b) for b in range(NUM_SHARDS)]
     with pytest.raises(KeyError):
         meta.seq_index(NUM_SHARDS)
-    sample = meta({"simulation_id": np.int32(3)})
+    sample = meta({"simulation_id": np.int32(3), "temperature": np.float32(303)})
     assert sample["sequence"] == meta.sequences[sample["seq_idx"]]
-    assert (sample["simulation_cfg_idx"].dtype, sample["com_r0_nm"].dtype) == (np.int16, np.float32)
-    assert float(sample["com_r0_nm"]) == np.float32(com_r0_of(3))
-    assert np.isnan(meta({"simulation_id": np.int32(2)})["com_r0_nm"])  # a monomer
+    attributes = sample["attributes"]
+    assert {k: v.dtype for k, v in attributes.items()} == {
+        "temperature": np.float32,
+        "simulation_cfg_idx": np.int16,
+        "com_r0_nm": np.float32,
+        "num_chains": np.int32,
+    }
+    assert (float(attributes["temperature"]), float(attributes["com_r0_nm"])) == (303.0, np.float32(com_r0_of(3)))
+    assert int(attributes["num_chains"]) == len(sample["sequence"].split("_"))
+    monomer = meta({"simulation_id": np.int32(2), "temperature": np.float32(302)})["attributes"]
+    assert float(monomer["com_r0_nm"]) == 0.0  # no restraint
     path = ragged_dir / "simulations.json"
     good = json.loads(path.read_text())
     for bad, match in [

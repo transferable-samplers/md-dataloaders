@@ -57,10 +57,9 @@ TILT_TAG = FIRST_FREE_TAG
 BUILD_PARAMS = ("set", "burn_in", "tilt", "seed", "forcefield", "max_residues")
 
 
-def open_h5(root, path, revision=None, download_dir=None):
-    """A release h5 shard: local, downloaded to the download dir, or (range reads, nothing stored) on the Hub."""
-    local = packing.local_file(root, path, revision, download_dir)
-    return h5py.File(local if local is not None else packing.open_remote(root, path, revision), "r")
+def open_h5(root, path, revision, download_dir):
+    """A release h5 shard: local, or downloaded from the Hub into ``download_dir``."""
+    return h5py.File(packing.local_file(root, path, revision, download_dir), "r")
 
 
 def alt_h5_shard(h5_shard):
@@ -78,7 +77,7 @@ def first_frame(n_frames, burn_in):
     return int(burn_in * n_frames)
 
 
-def read_h5_shard(root, revision, path, groups, download_dir=None):
+def read_h5_shard(root, revision, path, groups, download_dir):
     """The shard's *_version file attributes and, per group: positions shape and dtype, rung_at_frame, ladder length,
     com_r0_nm (None without one)."""
     with open_h5(root, path, revision, download_dir) as h:
@@ -130,8 +129,7 @@ def release_rows(a):
         idx = next((c for c in candidates if c in files), None)
         if idx is None:
             sys.exit(f"no index.csv for set {a.set} in {packing.repo_of(root)}@{revision} trajectories[/remd]")
-        with packing.open_remote(root, idx, revision) as f:
-            rows = list(csv.DictReader(f.read().decode().splitlines()))
+        rows = list(csv.DictReader(packing.local_file(root, idx, revision, a.download_dir).read_text().splitlines()))
 
         def resolve(h5_shard):
             for c in (h5_shard, alt_h5_shard(h5_shard)):
@@ -177,7 +175,7 @@ def plan(a):
     for r in rows:
         groups.setdefault(r["path"], []).append(r["system"])
     t0 = time.time()
-    jobs = [(str(root), revision, sh, g, a.keep_downloads) for sh, g in groups.items()]
+    jobs = [(str(root), revision, sh, g, a.download_dir) for sh, g in groups.items()]
     with ProcessPoolExecutor(a.jobs, mp_context=get_context("spawn")) as ex:
         heads = dict(zip(groups, ex.map(read_h5_shard, *zip(*jobs, strict=True)), strict=True))
     print(f"plan: headers of {len(groups)} h5 shards in {time.time() - t0:.0f} s")
@@ -284,7 +282,7 @@ def simulations(p):
 
 def check(p, samples):
     """Each sample is its h5 group's ``positions[replica, frame]`` at that frame's temperature."""
-    by_h5 = {}  # h5 shard -> samples drawn from it, so each (remote) h5 is opened once
+    by_h5 = {}  # h5 shard -> samples drawn from it, so each h5 is opened once
     for sample in samples:
         by_h5.setdefault(sample[2]["h5_shard"], []).append(sample)
     for h5_shard, drawn in by_h5.items():

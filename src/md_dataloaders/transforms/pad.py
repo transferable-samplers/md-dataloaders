@@ -6,18 +6,15 @@ from typing import Any
 import numpy as np
 
 # What a batch holds (stack_batch): everything else a sample carries (its build's per-sample fields, ``sequence``,
-# ``chain_swap``) is dropped. A new key a transform adds for the batch goes here.
+# ``chain_swap``) is dropped. A new key a transform adds for the batch goes here, or into ``attributes``.
 BATCH_KEYS = (
     "x",
-    "temperature",
     "source_idx",
     "seq_idx",
-    "simulation_cfg_idx",
-    "com_r0_nm",
     "atom",
     "residue",
+    "attributes",
     "energy_tables",
-    "box_fallback",
 )
 
 
@@ -44,7 +41,8 @@ class Pad:
     encodings are padded with 0 and permutations continued by an arange from their max + 1; any other key of a level
     is dropped. ``mask`` is true on a level's real
     tokens: the atoms of ``x``, and the residues its encodings or permutations hold (a sample with neither has no
-    residue mask). A frame with more tokens than its padded size raises, naming the sequence.
+    residue mask). ``attributes`` (one value per sample) are kept as they are. A frame with more tokens than its padded
+    size raises, naming the sequence.
     """
 
     num_atoms: int

@@ -3,7 +3,7 @@
 A sample's system is row ``seq_idx`` of build ``source_idx`` (the mixed step stream's; 0 without one); its chains are
 rows of that build's :class:`md_dataloaders.cache.topology.BuildTopology`. A system's attributes are its chains'
 concatenated in the order the sample presents them: the build's, or the other one after :class:`ShuffleChains`.
-Everything comes out int32 (``temperature`` float32).
+Everything comes out int32.
 """
 
 from dataclasses import dataclass, field
@@ -64,9 +64,8 @@ class ComposeEncodings:
     ``atom.encodings``: ``atom_type`` (:data:`md_dataloaders.encodings.vocab.ATOM_TYPE`) and ``aa_pos`` (the atom's
     residue in the system, 1-based). ``residue.encodings``: ``aa_type``
     (:func:`md_dataloaders.encodings.names.aa_type_of`), ``seq_len`` (the system's residue count, on every
-    residue), ``chain_idx`` (the residue's chain as presented, 1-based) and ``temperature`` (the sample's
-    ``temperature``, K, on every residue). Reads the cache types ``atom_type``, ``atom_residue`` and
-    ``residue_type``.
+    residue), ``chain_idx`` (the residue's chain as presented, 1-based). Reads the cache types ``atom_type``,
+    ``atom_residue`` and ``residue_type``.
     """
 
     topologies: tuple[BuildTopology, ...]
@@ -94,7 +93,6 @@ class ComposeEncodings:
                 "aa_type": np.concatenate(aa_type).astype(np.int32),
                 "seq_len": np.full(first_residue, first_residue, np.int32),
                 "chain_idx": np.concatenate(chain_idx),
-                "temperature": np.full(first_residue, sample["temperature"], np.float32),
             },
         }
         return merge(sample, encodings, "encodings")
@@ -154,9 +152,10 @@ class EnergyTables:
     """The system's replix tables, from its chains' energy parameters in the order the sample presents them.
 
     ``energy_tables``: replix per-atom tables (numpy, no leading system axis) of the system for ``spec``, the stream's
-    (:func:`md_dataloaders.energy.params.energy_spec`): its chains' cached tables under its ``simulation_cfg_idx``
-    joined in the sample's order (:func:`md_dataloaders.energy.params.system_tables`), with its ``com_r0_nm`` (NaN:
-    none). Stacked into a batch and through ``rx.pair_tables``, they are the tables of ``spec``'s functions
+    (:func:`md_dataloaders.energy.params.energy_spec`): its chains' cached tables under its
+    ``attributes.simulation_cfg_idx`` joined in the sample's order (:func:`md_dataloaders.energy.params.system_tables`),
+    with its ``attributes.com_r0_nm`` restraint (0: none). Stacked into a batch and through ``rx.pair_tables``, they
+    are the tables of ``spec``'s functions
     (``rx.make_force_fn(spec)(rx.pair_tables(spec, batch["energy_tables"]), positions)``), row ``i`` sample ``i``.
     ``params[k]``: build ``k``'s parameters by configuration index
     (:func:`md_dataloaders.energy.params.load_energy_params`).
@@ -173,8 +172,9 @@ class EnergyTables:
         source_idx = int(sample.get("source_idx", 0))
         _, rows = _chains(self.topologies, sample)
         by_cfg = self.params[source_idx]
-        cfg = int(sample["simulation_cfg_idx"])
+        attributes = sample["attributes"]
+        cfg = int(attributes["simulation_cfg_idx"])
         if cfg not in by_cfg:
             raise ValueError(f"{sample.get('sequence', '?')}: no energy parameters for configuration {cfg}")
-        com_r0_nm = float(sample.get("com_r0_nm", np.nan))
+        com_r0_nm = float(attributes["com_r0_nm"]) or np.nan  # replix: NaN for no restraint
         return {**sample, "energy_tables": system_tables(self.spec, by_cfg[cfg], rows, com_r0_nm)}

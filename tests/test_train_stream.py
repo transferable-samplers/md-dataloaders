@@ -96,15 +96,19 @@ def test_box_fallbacks_are_flagged_and_warned_about_rarely(datasets, caplog, mon
     stream = make_train_stream({REPLIXDB: datasets[REPLIXDB]}, tight)
     with caplog.at_level("WARNING", logger="md_dataloaders.train_stream"):
         batches = list(itertools.islice(stream.batches(), 7))
-    assert all(batch["box_fallback"].any() and batch["x"].shape[0] == 8 for batch in batches)
+    assert all(batch["attributes"]["box_fallback"].any() and batch["x"].shape[0] == 8 for batch in batches)
     messages = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
     assert len(messages) == 3  # steps 0, 3 and 6, not all seven
     first = batches[0]
-    names = {stream.topologies[0].sequences[i] for i in first["seq_idx"][first["box_fallback"]].tolist()}
-    assert messages[0].startswith(f"{int(first['box_fallback'].sum())} frames in steps 0 to 0 fit no rotation")
+    names = {stream.topologies[0].sequences[i] for i in first["seq_idx"][first["attributes"]["box_fallback"]].tolist()}
+    assert messages[0].startswith(
+        f"{int(first['attributes']['box_fallback'].sum())} frames in steps 0 to 0 fit no rotation"
+    )
     assert messages[0].endswith(", ".join(sorted(names)[:5]))
-    assert "batch['box_fallback']" in messages[0]
-    assert messages[1].startswith(f"{sum(int(b['box_fallback'].sum()) for b in batches[1:4])} frames in steps 1 to 3")
+    assert "batch['attributes']['box_fallback']" in messages[0]
+    assert messages[1].startswith(
+        f"{sum(int(b['attributes']['box_fallback'].sum()) for b in batches[1:4])} frames in steps 1 to 3"
+    )
 
 
 def test_a_bad_config_is_refused_before_any_build_is_read(datasets, tmp_path):
@@ -130,8 +134,6 @@ def test_a_bad_config_is_refused_before_any_build_is_read(datasets, tmp_path):
         make_train_stream(nowhere, {**TRANSFORM, "return_permutations": ["n2c_standard"]})
     with pytest.raises(ValueError, match="padding must give exactly"):
         make_train_stream(nowhere, {**TRANSFORM, "padding": {"max_atoms": 160}})
-    with pytest.raises(ValueError, match="needs return_encodings"):
-        make_train_stream(nowhere, {**TRANSFORM, "return_encodings": False, "atom_noise_max_nm": 0.1})
     with pytest.raises(ValueError, match=r"unknown energy_tables settings \['precision'\]"):
         make_train_stream(nowhere, {**TRANSFORM, "energy_tables": {"precision": "float64"}})
     with pytest.raises(FileNotFoundError, match="no dataset"):

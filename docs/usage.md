@@ -51,16 +51,24 @@ A batch is a nested dict of numpy arrays, every leaf with the sample as its lead
 | Key | Shape | Description |
 |---|---|---|
 | `x` | `(B, max_atoms, 3)` | Positions: centred, divided by `normalization_std`, zero on padding atoms. |
-| `temperature` | `(B,)` | Simulation temperature in K. |
 | `source_idx` | `(B,)` | The sample's build, by position in the mix. |
 | `seq_idx` | `(B,)` | The sample's system, an index into `stream.topologies[source_idx].sequences`. |
-| `simulation_cfg_idx` | `(B,)` | The force field and settings the frame was simulated with. |
-| `com_r0_nm` | `(B,)` | Radius of a dimer's centre-of-mass restraint. NaN for a monomer. |
 | `atom.mask` | `(B, max_atoms)` | True on real atoms. |
 | `residue.mask` | `(B, max_residues)` | True on real residues. Present with encodings or permutations. |
-| `box_fallback` | `(B,)` | Only with `box_constraint`: True on a frame that fit no rotation into the box (see below). |
+| `attributes` | `(B,)` each | The conditions the sample was simulated and augmented under (below). |
 
 `x * stream.normalization_std` gives positions in nm.
+
+`batch["attributes"]` holds one value per sample, never padded: what a model may condition on, and what the physics needs (reduced energies, the potential).
+
+| Key | Dtype | Description |
+|---|---|---|
+| `temperature` | float32 | Simulation temperature in K. |
+| `simulation_cfg_idx` | int16 | The force field and settings the frame was simulated with (`md_dataloaders.simulation_cfgs.SIMULATION_CFGS`). |
+| `com_r0_nm` | float32 | Radius of a dimer's centre-of-mass restraint in nm. 0 without one (a monomer). |
+| `num_chains` | int32 | The system's chain count: 1 or 2. |
+| `noise_scale` | float32 | Only with `atom_noise_max_nm`: the scale of the coordinate noise in nm. |
+| `box_fallback` | bool | Only with `box_constraint`: True on a frame that fit no rotation into the box (see below). |
 
 The following are optional, each enabled by a `transform` setting and documented on its own page:
 
@@ -78,9 +86,9 @@ Each sample is centred and divided by `normalization_std`, and its atom-wise arr
 
 - `shuffle_chains` — present a dimer's two chains in a random order. Encodings, permutations and energy tables follow.
 - `roto_translation` — a uniform random rotation, optionally redrawn to fit a box (`box_constraint`), then a translation (`none`, `com_noise` or `box`).
-- `atom_noise_max_nm` — Gaussian coordinate noise of scale `U[0, max]` nm.
+- `atom_noise_max_nm` — Gaussian coordinate noise of scale `U[0, max]` nm, recorded as `attributes.noise_scale`.
 
-A frame that fits no rotation into the box is not dropped (every batch keeps its size, and batch `g` stays a function of `g` alone): it is returned as it best fits, with `batch["box_fallback"]` True, for the training loop to mask. A warning names such systems when the first appears and then at most every 1000 steps.
+A frame that fits no rotation into the box is not dropped (every batch keeps its size, and batch `g` stays a function of `g` alone): it is returned as it best fits, with `batch["attributes"]["box_fallback"]` True, for the training loop to mask. A warning names such systems when the first appears and then at most every 1000 steps.
 
 ## Held-out Systems
 
@@ -97,6 +105,6 @@ reference = get_reference_data(
 # reference.x (frames, atoms, 3), reference.system, reference.pdb_path, reference.tica
 ```
 
-For a system outside any dataset, `md_dataloaders.system_from_pdb(pdb_path, temperature, return_permutations)` gives the encodings and permutations from a PDB alone.
+For a system outside any dataset, `md_dataloaders.system_from_pdb(pdb_path, temperature, return_permutations)` gives the encodings, permutations, `temperature` and `num_chains` from a PDB alone.
 
 > ReplixDB has no held-out data yet.

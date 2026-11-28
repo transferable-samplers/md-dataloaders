@@ -79,8 +79,10 @@ def test_batch_contents(shards):
     assert np.all(b["aux"]["x0"] == frame[:, None])  # write_ragged_array_dir fills x with the frame
     sequences = load_simulations(shards).sequences
     assert [sequences[i] for i in b["aux"]["seq_idx"]] == [SEQUENCES[s % len(SEQUENCES)] for s in sid]
-    want = np.array([np.nan if com_r0_of(s) is None else com_r0_of(s) for s in sid], np.float32)
-    np.testing.assert_array_equal(b["aux"]["com_r0_nm"], want)  # NaN for monomers
+    want = np.array([0.0 if com_r0_of(s) is None else com_r0_of(s) for s in sid], np.float32)
+    np.testing.assert_array_equal(b["aux"]["com_r0_nm"], want)  # 0 without a restraint
+    want = [len(SEQUENCES[s % len(SEQUENCES)].split("_")) for s in sid]
+    assert (b["aux"]["num_chains"].dtype, b["aux"]["num_chains"].tolist()) == (np.int32, want)
     assert b["aux"]["simulation_cfg_idx"].dtype == np.int16
     assert [SIMULATION_CFGS[i] for i in b["aux"]["simulation_cfg_idx"]] == [cfg_of(s) for s in sid]
     # stream s contributes rows [2s, 2s + 2): one shard each

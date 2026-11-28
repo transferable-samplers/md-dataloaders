@@ -112,10 +112,11 @@ def test_build(release, tmp_path):
     meta = load_simulations(shards)
     for i in range(k):
         s = meta(decode(arrays, i))
-        assert (s["temperature"].dtype, float(s["temperature"])) == (np.float32, 310.0)
-        cfg = s["simulation_cfg_idx"]
+        attributes = s["attributes"]
+        assert (attributes["temperature"].dtype, float(attributes["temperature"])) == (np.float32, 310.0)
+        cfg = attributes["simulation_cfg_idx"]
         assert (cfg.dtype, int(cfg), SIMULATION_CFGS[int(cfg)]) == (np.int16, 0, "manypeptides")
-        assert np.isnan(s["com_r0_nm"])  # monomers
+        assert (float(attributes["com_r0_nm"]), int(attributes["num_chains"])) == (0.0, 1)  # monomers
         sim = p["simulations"][int(s["simulation_id"])]
         assert s["sequence"] == sim["sequence"]
         with np.load(release / sim["path"]) as z:

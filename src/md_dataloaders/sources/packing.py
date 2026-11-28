@@ -17,9 +17,9 @@ among the kept positions, modulo ``B``, is its bucket. So a simulation is spread
 exactly ``K`` and each is then shuffled. The build is deterministic (:data:`SEED`) whatever the task split: a bucket
 is sorted before its shuffle, and ``np.savez`` writes fixed zip timestamps, so a rebuild is byte-identical.
 
-A release is a local directory or ``hf://datasets/<org>/<repo>``. From the Hub the plan pins the commit, and a file
-is downloaded when a task needs it and deleted after, unless ``--keep-downloads DIR`` keeps the release's files there
-(a rerun then downloads nothing).
+A release is a local directory or ``hf://datasets/<org>/<repo>``. From the Hub the plan pins the commit, and every
+file the build reads is downloaded into ``--download-dir`` (default :func:`md_dataloaders.paths.release_root`, in the
+repo's layout) and kept there, so a rerun downloads nothing. Deleting it is the user's to do.
 """
 
 import argparse
@@ -39,7 +39,6 @@ from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from dataclasses import dataclass
 from itertools import islice
 from pathlib import Path
-from typing import Any
 
 import numpy as np
 
@@ -49,7 +48,7 @@ SEED = 42  # fixed for every build (no option): recorded in plan.json and build_
 # The build's random streams, each keyed [SEED, tag, ...]. Tags start at 1: default_rng ignores trailing zeros
 # (up to 4 words), so a 0 tag could collide with a shorter key. A source's own streams take tags from FIRST_FREE_TAG.
 POSITION_TAG, BUCKET_TAG, DROP_TAG, FIRST_FREE_TAG = 1, 2, 3, 4
-# Plan keys that do not change the output (where the release was read from, how the work was split): not in build_id
+# Plan keys that do not change the output (where the release was read from, how the work was split): not in build_id.
 NOT_IN_BUILD_ID = ("root", "revision", "download_dir", "n_tasks", "build_id")
 
 
@@ -109,28 +108,19 @@ def repo_of(root: str | Path) -> str:
     return str(root)[len(HUB) :].strip("/")
 
 
-def download(root: str | Path, path: str, revision: str | None, dest: str | Path) -> Path:
-    """A Hub file downloaded into ``dest`` (the repo's layout under it), or found there for that commit."""
-    from huggingface_hub import hf_hub_download
+def local_file(root: str | Path, path: str, revision: str | None, download_dir: str | Path | None) -> Path:
+    """``path`` of the release as a local file.
 
-    return Path(hf_hub_download(repo_of(root), path, repo_type="dataset", revision=revision, local_dir=dest))
-
-
-def local_file(root: str | Path, path: str, revision: str | None, download_dir: str | None) -> Path | None:
-    """``path`` of the release as a local file: in a local root, or downloaded to ``download_dir``.
-
-    None for a Hub root without a download directory (read it with :func:`open_remote`).
+    In a local root, or from the Hub at ``revision``: downloaded into ``download_dir`` (the repo's layout under it)
+    the first time, then found there.
     """
     if not is_hub(root):
         return Path(root) / path
-    return download(root, path, revision, download_dir) if download_dir else None
+    if download_dir is None:
+        raise ValueError(f"{root}: a Hub release needs a download_dir")
+    from huggingface_hub import hf_hub_download
 
-
-def open_remote(root: str | Path, path: str, revision: str | None, block_size: int = 1 << 20) -> Any:
-    """``path`` of a Hub release at ``revision`` as a binary file read in ranges (nothing is stored)."""
-    from huggingface_hub import HfFileSystem
-
-    return HfFileSystem().open(f"datasets/{repo_of(root)}@{revision}/{path}", "rb", block_size=block_size)
+    return Path(hf_hub_download(repo_of(root), path, repo_type="dataset", revision=revision, local_dir=download_dir))
 
 
 def hub_files(root: str, revision: str | None, path_in_repo: str) -> tuple[str, list[str]]:
@@ -143,33 +133,20 @@ def hub_files(root: str, revision: str | None, path_in_repo: str) -> tuple[str, 
     return commit, [f.path for f in tree]
 
 
-def local_files(plan: dict, paths: Sequence[str], dest: Path, ahead: int = 2) -> Iterator[tuple[str, Path]]:
-    """``(path, local file)`` for each release file in order.
-
-    From the Hub: downloaded ``ahead`` files in advance (threads), into the plan's ``download_dir`` and kept, or
-    without one into ``dest`` and deleted once the caller is done with it, so only about ``ahead + 1`` are on disk.
-    """
+def local_files(plan: dict, paths: Sequence[str], ahead: int = 2) -> Iterator[tuple[str, Path]]:
+    """``(path, local file)`` for each release file in order; from the Hub, ``ahead`` files fetched in advance."""
     if not is_hub(plan["root"]):
         for path in paths:
             yield path, Path(plan["root"]) / path
         return
-    keep = plan.get("download_dir")
-
-    def get(path: str) -> Path:
-        return download(plan["root"], path, plan["revision"], keep or dest)
-
+    get = functools.partial(local_file, plan["root"], revision=plan["revision"], download_dir=plan.get("download_dir"))
     it = iter(paths)
     with ThreadPoolExecutor(ahead) as ex:
         futs = deque((path, ex.submit(get, path)) for path in islice(it, ahead))
         while futs:
             path, fut = futs.popleft()
             futs.extend((n, ex.submit(get, n)) for n in islice(it, 1))
-            f = fut.result()
-            try:
-                yield path, f
-            finally:
-                if not keep:
-                    f.unlink(missing_ok=True)
+            yield path, fut.result()
 
 
 # ================================================================ plan
@@ -205,10 +182,12 @@ def sample_drops(n_total: int, n_drop: int, seed: int) -> list[int]:
 def plan(packing: Packing, a: argparse.Namespace) -> None:
     """Write ``WORK/plan.json``; on an existing WORK a no-op if the plan is identical, refused if anything differs."""
     work = Path(a.work)
-    keep = str(Path(a.keep_downloads).resolve()) if a.keep_downloads else None
-    if keep and not is_hub(a.root):
-        sys.exit("--keep-downloads is for a Hub ROOT (a local ROOT is read in place)")
-    a.keep_downloads = keep
+    if is_hub(a.root):
+        from md_dataloaders.paths import release_root
+
+        a.download_dir = str(Path(a.download_dir or release_root(packing.source)).resolve())
+    elif a.download_dir:
+        sys.exit("--download-dir is for a Hub ROOT (a local ROOT is read in place)")
     p = packing.plan(a)
     note = p.pop("note", "")
     sims, offset = p["simulations"], 0
@@ -226,7 +205,7 @@ def plan(packing: Packing, a: argparse.Namespace) -> None:
     for s, c in zip(sims, cum, strict=True):
         s["task"] = min(a.tasks - 1, int((c - 1) * a.tasks // total))
     p.update(
-        download_dir=keep,
+        download_dir=a.download_dir,
         seed=SEED,
         n_buckets=n_buckets,
         samples_per_shard=k,
@@ -285,8 +264,6 @@ def scatter(packing: Packing, work: str | Path, task: int, flush_gb: float = 2.0
     by_file: dict[str, list[dict]] = {}
     for s in sims:
         by_file.setdefault(s[packing.file_key], []).append(s)
-    fetch = work / "fetch" / f"t{task:04d}"  # Hub plan: this task's files, a few at a time
-    shutil.rmtree(fetch, ignore_errors=True)
     pos_buf, meta_buf, buffered = [[] for _ in range(B)], [[] for _ in range(B)], 0
 
     def flush() -> None:
@@ -302,7 +279,7 @@ def scatter(packing: Packing, work: str | Path, task: int, flush_gb: float = 2.0
                 meta_buf[b].clear()
 
     t0, i = time.time(), 0
-    for path, local in local_files(p, list(by_file), fetch):
+    for path, local in local_files(p, list(by_file)):
         for s, pos, meta in packing.read(p, local, by_file[path]):
             i += 1
             assert len(meta) == s["samples"], (path, s["simulation_id"], len(meta), s["samples"])
@@ -320,7 +297,6 @@ def scatter(packing: Packing, work: str | Path, task: int, flush_gb: float = 2.0
             if i % 200 == 0 or i == len(sims):
                 print(f"task {task}: {i}/{len(sims)} simulations, {time.time() - t0:.0f} s", flush=True)
     flush()
-    shutil.rmtree(fetch, ignore_errors=True)
     tmp.replace(final)
     print(f"task {task}: {len(sims)} simulations in {time.time() - t0:.0f} s")
 
@@ -527,10 +503,9 @@ def main(packing: Packing, argv: Sequence[str] | None = None, description: str |
         q.add_argument("--revision", help="Hub ROOT: branch/tag/commit (default main; the plan pins its commit)")
         q.add_argument("--jobs", type=int, default=16, help="workers reading the release's file headers")
         q.add_argument(
-            "--keep-downloads",
-            metavar="DIR",
-            help="Hub ROOT: download the release's files here (the repo's layout) and keep them, so a rerun "
-            "downloads nothing (default: each file is downloaded to WORK when needed and deleted after)",
+            "--download-dir",
+            help="Hub ROOT: where the release's files are downloaded (the repo's layout) and kept, so a rerun "
+            "downloads nothing (default: $MD_DATALOADERS_ROOT/releases/<source>)",
         )
     q = sub.add_parser("scatter")
     q.add_argument("work")

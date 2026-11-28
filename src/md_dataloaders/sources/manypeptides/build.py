@@ -43,10 +43,9 @@ CONSTANTS = ("temperature",)
 BUILD_PARAMS = ("seed",)
 
 
-def open_npz(root, path, revision=None, download_dir=None, block_size=1 << 20):
-    """A source npz as a binary file: local, downloaded to the download dir, or (range reads) on the Hub."""
-    local = packing.local_file(root, path, revision, download_dir)
-    return open(local, "rb") if local is not None else packing.open_remote(root, path, revision, block_size)
+def open_npz(root, path, revision, download_dir):
+    """A source npz as a binary file: local, or downloaded from the Hub into ``download_dir``."""
+    return open(packing.local_file(root, path, revision, download_dir), "rb")
 
 
 def npy_header(m):
@@ -59,10 +58,10 @@ def npy_header(m):
     return shape, str(dtype), m.tell()
 
 
-def read_header(root, revision, path, download_dir=None):
+def read_header(root, revision, path, download_dir):
     """(sequence, positions shape, positions dtype) of a source npz, reading only its zip directory, sequence.npy and
     the start of positions.npy."""
-    with open_npz(root, path, revision, download_dir, block_size=1 << 16) as f, zipfile.ZipFile(f) as z:
+    with open_npz(root, path, revision, download_dir) as f, zipfile.ZipFile(f) as z:
         with z.open("sequence.npy") as m:
             sequence = str(np.lib.format.read_array(m))
         with z.open("positions.npy") as m:
@@ -70,9 +69,8 @@ def read_header(root, revision, path, download_dir=None):
     return sequence, tuple(shape), dtype
 
 
-def read_frame(root, revision, path, frame, download_dir=None):
-    """positions[frame] of a source npz, seeking to it (a range read for a stored member; a compressed one is
-    decompressed up to it)."""
+def read_frame(root, revision, path, frame, download_dir):
+    """positions[frame] of a source npz, seeking to it (a compressed member is decompressed up to it)."""
     with open_npz(root, path, revision, download_dir) as f, zipfile.ZipFile(f) as z, z.open("positions.npy") as m:
         (_, n_atoms, d), dtype, start = npy_header(m)
         row = n_atoms * d * np.dtype(dtype).itemsize
@@ -106,7 +104,7 @@ def plan(a):
     root, revision, paths = list_trajectories(a)
     t0 = time.time()
     with ThreadPoolExecutor(a.jobs) as ex:
-        heads = list(ex.map(lambda path: read_header(str(root), revision, path, a.keep_downloads), paths))
+        heads = list(ex.map(lambda path: read_header(str(root), revision, path, a.download_dir), paths))
     print(f"plan: headers of {len(paths)} npz files in {time.time() - t0:.0f} s")
     sims = []
     for simulation_id, (path, (sequence, shape, dtype)) in enumerate(zip(paths, heads, strict=True)):

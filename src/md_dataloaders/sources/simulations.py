@@ -5,13 +5,17 @@ The build's ``finalize`` writes ``simulations.json`` next to the shards::
     {"build_id": ..., <source-specific record, e.g. ReplixDB's "release_versions", ManyPeptidesMD's "revision">,
      "simulations": [{"simulation_id": 0, "sequence": "AK", "simulation_cfg": "gb99dms", "com_r0_nm": null}, ...]}
 
-per simulation: its ``sequence`` (ReplixDB's index.csv system, ``_`` joining a dimer's chains), its simulation
+per simulation: its ``sequence`` (ReplixDB's index.csv system; in every source :data:`CHAIN_SEPARATOR` joins a
+multi-chain system's chains and appears in no chain's name), its simulation
 configuration (a name in :data:`md_dataloaders.simulation_cfgs.SIMULATION_CFGS`) and a dimer's centre-of-mass restraint
 radius in nm (null for a monomer).
 
 :class:`SimulationsMetadata` is a step-stream ``enrich`` hook (:class:`md_dataloaders.streams.step_stream.Enrich`):
-called on a decoded sample, it adds ``sequence`` (str), ``seq_idx`` (int32, into ``sequences``), ``simulation_cfg_idx``
-(int16, into ``SIMULATION_CFGS``) and ``com_r0_nm`` (float32, NaN for a monomer), all looked up by ``simulation_id``.
+called on a decoded sample, it adds ``sequence`` (str), ``seq_idx`` (int32, into ``sequences``) and the sample's
+``attributes``, the conditions it was simulated under: ``temperature`` (float32, K, the decoded field),
+``simulation_cfg_idx`` (int16, into ``SIMULATION_CFGS``), ``com_r0_nm`` (float32, the centre-of-mass restraint radius;
+0 without one) and ``num_chains`` (int32), all but ``temperature`` looked up by ``simulation_id``. Transforms add to
+``attributes`` what they draw (``box_fallback``, ``noise_scale``).
 """
 
 import hashlib
@@ -27,6 +31,7 @@ from md_dataloaders.simulation_cfgs import SIMULATION_CFGS, simulation_cfg_idx
 
 SIMULATIONS_FILE = "simulations.json"
 ENTRY = ("simulation_id", "sequence", "simulation_cfg", "com_r0_nm")  # the keys of every simulation
+CHAIN_SEPARATOR = "_"  # joins a multi-chain system's chains in its sequence (``Ac-AAAKH-NH2_Ac-CDPDP-NHMe``)
 
 
 @dataclass(frozen=True)
@@ -34,11 +39,12 @@ class SimulationsMetadata:
     """Build ``build_id``'s ``simulations.json``, and the enrich hook that adds it to samples.
 
     ``sequences`` (sorted, unique) and, indexed by ``simulation_id``: ``sim_to_seq`` (index into ``sequences``, ``-1``
-    for an id not in the build), ``sim_to_cfg`` (index into ``SIMULATION_CFGS``) and ``com_r0`` (nm, NaN for a monomer).
+    for an id not in the build), ``sim_to_cfg`` (index into ``SIMULATION_CFGS``) and ``com_r0`` (nm, NaN without a
+    restraint).
     ``record``: the file's other top-level keys (the source's, e.g. ``release_versions``).
     """
 
-    requires: ClassVar[tuple[str, ...]] = ("simulation_id",)  # the fields enriching a sample reads
+    requires: ClassVar[tuple[str, ...]] = ("simulation_id", "temperature")  # the fields enriching a sample reads
 
     build_id: str
     sequences: tuple[str, ...]
@@ -59,13 +65,19 @@ class SimulationsMetadata:
         return i
 
     def __call__(self, sample: dict[str, Any]) -> dict[str, Any]:
-        """Add ``sequence``, ``seq_idx``, ``simulation_cfg_idx`` and ``com_r0_nm`` to a decoded sample, in place."""
+        """Add ``sequence``, ``seq_idx`` and ``attributes`` to a decoded sample, in place."""
         sid = int(sample["simulation_id"])
         seq_idx = self.seq_index(sid)
-        sample["sequence"] = self.sequences[seq_idx]
+        sequence = self.sequences[seq_idx]
+        com_r0 = self.com_r0[sid]
+        sample["sequence"] = sequence
         sample["seq_idx"] = np.asarray(seq_idx, dtype=np.int32)
-        sample["simulation_cfg_idx"] = np.asarray(self.sim_to_cfg[sid], dtype=np.int16)
-        sample["com_r0_nm"] = np.asarray(self.com_r0[sid], np.float32)
+        sample["attributes"] = {
+            "temperature": np.asarray(sample["temperature"], np.float32),
+            "simulation_cfg_idx": np.asarray(self.sim_to_cfg[sid], dtype=np.int16),
+            "com_r0_nm": np.asarray(0.0 if np.isnan(com_r0) else com_r0, np.float32),
+            "num_chains": np.asarray(len(sequence.split(CHAIN_SEPARATOR)), np.int32),
+        }
         return sample
 
     def fingerprint(self) -> dict[str, str]:

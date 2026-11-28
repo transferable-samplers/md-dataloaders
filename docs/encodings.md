@@ -22,8 +22,8 @@ Found under `batch["residue"]["encodings"]`, each `(B, max_residues)`.
 | `aa_type` | The residue name, 1 to 63 (see below). |
 | `seq_len` | The system's residue count, on every residue. |
 | `chain_idx` | The residue's chain, 1-based. |
-| `temperature` | The sample's temperature in K, on every residue (float32). |
-| `noise_scale` | The scale of the coordinate noise in nm. Only with `atom_noise_max_nm`. |
+
+Per-sample values such as the temperature are not encodings: they are in `batch["attributes"]` (see [Usage](usage.md#the-batch)).
 
 `aa_type` distinguishes the termini, as Amber does with `NALA` / `CALA`:
 

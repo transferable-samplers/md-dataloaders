@@ -78,10 +78,12 @@ def test_pose_and_noise_match_the_old_chain(pose):
         assert out["x"].dtype == np.float32
         np.testing.assert_allclose(out["x"], GOLDEN[f"{name}|pose|{pose}|x"], rtol=1e-5, atol=1e-5, err_msg=name)
         if half_box is not None:
-            assert bool(out["box_fallback"]) == bool(GOLDEN[f"{name}|pose|{pose}|box_fallback"])
+            assert bool(out["attributes"]["box_fallback"]) == bool(GOLDEN[f"{name}|pose|{pose}|box_fallback"])
         if noise is not None:
-            noise_scale = out["residue"]["encodings"]["noise_scale"]
-            np.testing.assert_allclose(10 * noise_scale, GOLDEN[f"{name}|pose|{pose}|noise_scale"], rtol=1e-6)
+            noise_scale = out["attributes"]["noise_scale"]
+            assert (noise_scale.shape, noise_scale.dtype) == ((), np.float32)
+            golden = GOLDEN[f"{name}|pose|{pose}|noise_scale"]  # the old chain's, one per residue
+            np.testing.assert_allclose(np.full(golden.shape, 10 * noise_scale), golden, rtol=1e-6)
 
 
 def test_rotate_false_is_the_held_out_pose():
@@ -97,9 +99,7 @@ def test_static_attributes_in_stored_order(name):
     atom, residue = out["atom"], out["residue"]
     t = TOPOLOGIES[NAMES.index(name)]
     leaves = {k: v for level in (atom, residue) for group in level.values() for k, v in group.items()}
-    assert leaves.pop("temperature").dtype == np.float32
     assert all(v.dtype == np.int32 for v in leaves.values())
-    assert residue["encodings"]["temperature"].tolist() == [300.0] * t.num_residues
     assert tuple(ATOM_NAMES[i - 1] for i in atom["encodings"]["atom_type"]) == t.atom_name
     for key in ("aa_pos",):
         assert np.array_equal(atom["encodings"][key], GOLDEN[f"{name}|{key}"])
@@ -249,8 +249,9 @@ def test_compose_system_is_the_chains_composition():
     alone = compose_system(TOPOLOGIES[NAMES.index(name)], 310.0, ALL_KEYS[:3])
     in_build = static(sample_of(name, temperature=np.float32(310)), ALL_KEYS[:3])
     want, got = _leaves({k: in_build[k] for k in ("atom", "residue")}), _leaves(alone)
-    assert want.keys() == got.keys()
+    assert want.keys() | {"/attributes/temperature", "/attributes/num_chains"} == got.keys()
     assert all(np.array_equal(want[k], got[k]) and want[k].dtype == got[k].dtype for k in want)
+    assert (float(alone["attributes"]["temperature"]), int(alone["attributes"]["num_chains"])) == (310.0, 2)
 
 
 def test_pad():
@@ -262,7 +263,6 @@ def test_pad():
     assert out["residue"]["mask"].tolist() == [True] * 2 + [False] * 14
     assert out["atom"]["permutations"][ALL_KEYS[0]][12:].tolist() == list(range(12, 160))
     assert out["atom"]["encodings"]["atom_type"][12:].tolist() == [0] * 148
-    assert out["residue"]["encodings"]["temperature"].tolist() == [300.0] * 2 + [0.0] * 14
     assert out["residue"]["encodings"]["chain_idx"].tolist() == [1, 1] + [0] * 14
     small = Compose((ComposeEncodings(TABLES), Pad(8, 16)))
     with pytest.raises(ValueError, match="H-G-NH2: x has 12 tokens, more than the padded 8"):
@@ -282,13 +282,13 @@ def test_stack_batch_drops_identity_and_chain_swap():
             "seq_idx": np.int32(i % 2),
             "source_idx": np.int16(0),
             "chain_swap": np.asarray(False),
-            "box_fallback": np.asarray(i == 1),
+            "attributes": {"box_fallback": np.asarray(i == 1)},
             "atom": {"mask": np.ones(2, bool)},
         }
         for i in range(3)
     ]
     batch = stack_batch(samples)
-    assert set(batch) == {"x", "seq_idx", "source_idx", "box_fallback", "atom"}
+    assert set(batch) == {"x", "seq_idx", "source_idx", "attributes", "atom"}
     assert batch["x"].shape == (3, 2, 3)
 
 
@@ -327,9 +327,13 @@ def test_real_hooks_worker_invariant(mini_build, workers):
     for a, b in zip(local, grain, strict=True):
         la, lb = _leaves(a), _leaves(b)
         assert la.keys() == lb.keys()
-        assert all(np.array_equal(la[k], lb[k], equal_nan=la[k].dtype.kind == "f") for k in la)  # com_r0_nm: NaN
+        assert all(np.array_equal(la[k], lb[k], equal_nan=la[k].dtype.kind == "f") for k in la)  # x: NaN-free
     assert local[0]["x"].shape == (8, 160, 3)
-    assert local[0]["residue"]["encodings"]["temperature"].shape == (8, 16)
+    attributes = local[0]["attributes"]
+    want = {"temperature", "simulation_cfg_idx", "com_r0_nm", "num_chains", "box_fallback", "noise_scale"}
+    assert set(attributes) == want  # the last two: chain()'s box and noise
+    assert all(v.shape == (8,) for v in attributes.values())
+    assert not np.isnan(attributes["com_r0_nm"]).any()
     assert "chain_swap" not in local[0]
     assert local[0]["atom"]["encodings"]["atom_type"].max() <= len(ATOM_NAMES)
 
@@ -362,8 +366,8 @@ def test_return_permutations_and_encodings():
     assert np.array_equal(no_encodings["residue"]["mask"], everything["residue"]["mask"])
     with pytest.raises(ValueError, match="pass False for no permutations"):
         draw(return_permutations=[])
-    with pytest.raises(ValueError, match="needs return_encodings"):
-        draw(return_permutations=True, return_encodings=False, atom_noise_max_nm=0.1)
+    no_encodings = draw(return_permutations=True, return_encodings=False, atom_noise_max_nm=0.1)
+    assert "noise_scale" in no_encodings["attributes"]  # the noise needs no encodings
     with pytest.raises(ValueError, match="not an atom permutation key"):
         draw(return_permutations=["n2c_standard"])
     with pytest.raises(ValueError, match="got the string"):

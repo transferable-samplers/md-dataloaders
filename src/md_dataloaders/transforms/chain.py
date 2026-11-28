@@ -66,8 +66,6 @@ def check_transform_settings(settings: Mapping[str, Any]) -> None:
         raise ValueError(f"padding must give exactly {PADDING_KEYS}, got {padding!r}")
     permutation_keys(settings["return_permutations"])
     RotoTranslate(**(settings.get("roto_translation") or {}))
-    if settings.get("atom_noise_max_nm") is not None and not settings.get("return_encodings", True):
-        raise ValueError("atom_noise_max_nm records its scale in the residue encodings: it needs return_encodings")
 
 
 def build_transform(
@@ -151,16 +149,18 @@ def build_transform(
 def compose_system(topology: Topology, temperature: float, return_permutations: bool | Sequence[str]) -> dict[str, Any]:
     """The unpadded encodings and permutations of one system, as :func:`build_transform`'s chain composes them.
 
-    For a system outside any build (a held-out one): ``{"atom": {"encodings", "permutations"}, "residue": {...}}``,
-    its chains in ``topology``'s order and ``temperature`` (K) on every residue. ``return_permutations`` is
-    :func:`build_transform`'s (``False``: no ``"permutations"``).
+    For a system outside any build (a held-out one): ``{"atom": {"encodings", "permutations"}, "residue": {...},
+    "attributes": {"temperature", "num_chains"}}``, its chains in ``topology``'s order, ``temperature`` in K.
+    ``return_permutations`` is :func:`build_transform`'s (``False``: no ``"permutations"``).
     """
     topologies = (build_topology(["system"], [topology]),)
     sample = {"seq_idx": np.int32(0), "temperature": np.float32(temperature)}
     sample = ComposeEncodings(topologies)(sample, None)
+    num_chains = len(topologies[0].chain_rows(0))
     if (atom_keys := permutation_keys(return_permutations)) is not None:
         sample = ComposePermutations(topologies, atom_keys)(sample, None)
-    return {level: sample[level] for level in ("atom", "residue")}
+    attributes = {"temperature": np.float32(temperature), "num_chains": np.int32(num_chains)}
+    return {"atom": sample["atom"], "residue": sample["residue"], "attributes": attributes}
 
 
 def system_from_pdb(

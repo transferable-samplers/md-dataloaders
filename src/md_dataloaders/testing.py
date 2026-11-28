@@ -106,8 +106,9 @@ def toy_transform(sample: dict, rng: np.random.Generator) -> dict:
         "noise": np.float64(rng.standard_normal()),
         "x0": sample["x"][0],
         "sequence": sample["sequence"],
-        "com_r0_nm": sample["com_r0_nm"],
-        "simulation_cfg_idx": sample["simulation_cfg_idx"],
+        "com_r0_nm": sample["attributes"]["com_r0_nm"],
+        "simulation_cfg_idx": sample["attributes"]["simulation_cfg_idx"],
+        "num_chains": sample["attributes"]["num_chains"],
     }
 
 
@@ -121,6 +122,7 @@ def toy_batch(samples: list[dict]) -> dict:
             "seq_idx": np.stack([s["seq_idx"] for s in samples]),
             "com_r0_nm": np.stack([s["com_r0_nm"] for s in samples]),
             "simulation_cfg_idx": np.stack([s["simulation_cfg_idx"] for s in samples]),
+            "num_chains": np.stack([s["num_chains"] for s in samples]),
         },
     }
 

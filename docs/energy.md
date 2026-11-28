@@ -45,7 +45,7 @@ for batch in stream.batches(start_step):
 For reduced energies, divide by each sample's own temperature. ReplixDB frames come from several REMD temperatures, so `T` is not a single constant:
 
 ```python
-reduced_energy = energy / (rx.KB * batch["temperature"])
+reduced_energy = energy / (rx.KB * batch["attributes"]["temperature"])
 ```
 
 ## Running MD
@@ -60,7 +60,7 @@ tables = rx.pair_tables(spec, batch["energy_tables"])
 x_nm = batch["x"] * stream.normalization_std
 keys = jax.random.split(jax.random.PRNGKey(0), len(x_nm))  # one key per run
 
-state = md.init(tables, x_nm, batch["temperature"], keys)  # Maxwell-Boltzmann velocities at each run's T
+state = md.init(tables, x_nm, batch["attributes"]["temperature"], keys)  # Maxwell-Boltzmann velocities at each run's T
 state, records = md.run(tables, state)                     # 1000 steps, 10 frames recorded on the device
 # state.positions (B, max_atoms, 3) nm, state.potential (B,) kJ/mol
 # records["positions"] (10, B, max_atoms, 3), records["potential"] (10, B)

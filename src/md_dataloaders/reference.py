@@ -20,6 +20,7 @@ import numpy as np
 
 from md_dataloaders.energy.params import pdb_table_parts
 from md_dataloaders.paths import release_root
+from md_dataloaders.simulation_cfgs import simulation_cfg_idx
 from md_dataloaders.sources import Tica, get_source
 from md_dataloaders.topology.read import read_topology
 from md_dataloaders.transforms.chain import compose_system
@@ -35,8 +36,9 @@ class ReferenceData:
     """One held-out system (from :func:`get_reference_data`).
 
     ``x`` is ``(frames, atoms, 3)`` float32: every frame centred and divided by ``normalization_std`` (nm), so
-    ``x * normalization_std`` is nm. ``system`` is ``{"atom": {"encodings", "permutations"}, "residue": {...}}``,
-    unpadded, with ``temperature`` (K) on every residue. ``pdb_path`` is the system's PDB (its atoms in ``x``'s order).
+    ``x * normalization_std`` is nm. ``system`` is ``{"atom": {"encodings", "permutations"}, "residue": {...},
+    "attributes": {...}}``, unpadded, with the attributes of a training sample (``temperature``, ``simulation_cfg_idx``,
+    ``com_r0_nm``, ``num_chains``). ``pdb_path`` is the system's PDB (its atoms in ``x``'s order).
     ``table_parts``: with ``return_table_parts``, the system's replix ``TableParts``
     (:mod:`md_dataloaders.energy`)::
 
@@ -116,6 +118,13 @@ def get_reference_data(
             f"{sequence}: {system.pdb_path} has {topology.num_atoms} atoms, its trajectory {positions.shape[1]}"
         )
     x = (positions - positions.mean(axis=1, keepdims=True)) / np.float32(normalization_std)
+    composed = compose_system(topology, system.temperature, return_permutations)
+    if int(composed["attributes"]["num_chains"]) != 1:  # held-out data records no centre-of-mass restraint
+        raise NotImplementedError(f"{sequence}: a held-out system of several chains")
+    composed["attributes"] |= {
+        "simulation_cfg_idx": np.int16(simulation_cfg_idx(held_out.simulation_cfg)),
+        "com_r0_nm": np.float32(0.0),
+    }
     return ReferenceData(
         source,
         split,
@@ -123,7 +132,7 @@ def get_reference_data(
         x.astype(np.float32, copy=False),
         float(normalization_std),
         system.temperature,
-        compose_system(topology, system.temperature, return_permutations),
+        composed,
         system.pdb_path,
         system.tica,
         pdb_table_parts(system.pdb_path, held_out.simulation_cfg) if return_table_parts else None,

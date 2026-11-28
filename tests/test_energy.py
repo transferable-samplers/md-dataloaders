@@ -114,7 +114,7 @@ def test_a_batch_at_pdb_coordinates_has_openmms_energies_and_forces(tmp_path, bu
     if builds == ("replixdb",):  # a batch with both force fields and a dimer with its COM restraint
         batch = next(
             b for b in stream.batches()
-            if len(set(b["simulation_cfg_idx"].tolist())) == 2 and np.isfinite(b["com_r0_nm"]).any()
+            if len(set(b["attributes"]["simulation_cfg_idx"].tolist())) == 2 and b["attributes"]["com_r0_nm"].any()
         )  # fmt: skip
     else:
         batch = next(iter(stream.batches()))
@@ -122,8 +122,13 @@ def test_a_batch_at_pdb_coordinates_has_openmms_energies_and_forces(tmp_path, bu
     assert stream.energy_spec.n_atoms == n
     expected_e, expected_f, x = np.zeros(size), np.zeros((size, n, 3)), np.zeros((size, n, 3))
     for i in range(size):
-        k, s, c = int(batch["source_idx"][i]), int(batch["seq_idx"][i]), int(batch["simulation_cfg_idx"][i])
-        e, f, pos = openmm_energy_forces(pdb_of(stream, k, s), SIMULATION_CFGS[c], batch["com_r0_nm"][i])
+        k, s, c = (
+            int(batch["source_idx"][i]),
+            int(batch["seq_idx"][i]),
+            int(batch["attributes"]["simulation_cfg_idx"][i]),
+        )
+        com_r0_nm = float(batch["attributes"]["com_r0_nm"][i]) or np.nan
+        e, f, pos = openmm_energy_forces(pdb_of(stream, k, s), SIMULATION_CFGS[c], com_r0_nm)
         expected_e[i], expected_f[i, : len(pos)] = e, f
         x[i, : len(pos)] = (pos - pos.mean(0) + 0.3) / STD  # any rigid move leaves the energy unchanged
     mask = jax.numpy.asarray(batch["atom"]["mask"])
@@ -149,7 +154,8 @@ def test_a_dimer_presented_in_either_chain_order_carries_that_orders_tables(stre
     force = rx.make_force_fn(stream.energy_spec)
     e0, f0, pos = openmm_energy_forces(pdb_of(stream, k, s), SIMULATION_CFGS[cfg], 3.0)
     for swap in (False, True):
-        sample = {"source_idx": k, "seq_idx": s, "simulation_cfg_idx": cfg, "com_r0_nm": 3.0, CHAIN_SWAP: swap}
+        attributes = {"simulation_cfg_idx": cfg, "com_r0_nm": 3.0}
+        sample = {"source_idx": k, "seq_idx": s, "attributes": attributes, CHAIN_SWAP: swap}
         tables = jax.tree.map(lambda a: a[None], step(sample, None)["energy_tables"])
         tables = rx.pair_tables(stream.energy_spec, tables)
         order = chain_order(stream, k, s, swap)

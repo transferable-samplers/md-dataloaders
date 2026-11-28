@@ -52,8 +52,9 @@ class TrainStream:
 
     ``topologies[k]`` is build ``k``'s (``k`` a sample's ``source_idx``; its ``sequences`` are what ``seq_idx``
     indexes). A batch is :class:`md_dataloaders.transforms.Pad`'s padded batch plus, per sample, ``source_idx``,
-    ``seq_idx``, ``simulation_cfg_idx``, ``com_r0_nm``, with a box ``box_fallback`` (True on a frame that fit no
-    rotation into the box: it is still in the batch, for the caller to mask) and, with ``energy_tables``,
+    ``seq_idx``, ``attributes`` (:class:`md_dataloaders.sources.simulations.SimulationsMetadata`'s, with a box
+    ``box_fallback``: True on a frame that fit no rotation into the box, still in the batch for the caller to mask)
+    and, with ``energy_tables``,
     ``energy_tables``: replix per-atom tables (numpy) of the batch's systems for ``energy_spec``, row ``i`` sample
     ``i`` (``energy_params[k]``: build ``k``'s per-chain parameters by configuration index). Their energies and
     forces::
@@ -98,8 +99,9 @@ class TrainStream:
     def batches(self, start_step: int = 0) -> Iterator[dict[str, Any]]:
         """Batches ``start_step, start_step + 1, ...`` of this host, transformed in ``num_workers`` Grain processes.
 
-        Frames that fit no rotation into the box stay in their batch, flagged in ``batch["box_fallback"]``; a warning
-        names some of their sequences when the first one appears and then at most every
+        Frames that fit no rotation into the box stay in their batch, flagged in
+        ``batch["attributes"]["box_fallback"]``; a warning names some of their sequences when the first one appears
+        and then at most every
         :data:`BOX_WARNING_EVERY` steps.
         """
         from md_dataloaders.streams.step_grain import mixed_step_grain_dataset  # Grain only where batches are drawn
@@ -112,14 +114,14 @@ class TrainStream:
         frames, names, since, next_warning = 0, set(), start_step, start_step
         try:
             for step, batch in enumerate(it, start_step):
-                fallback = batch.get("box_fallback")
+                fallback = batch["attributes"].get("box_fallback")
                 if fallback is not None and fallback.any():
                     frames += int(fallback.sum())
                     names |= self._sequences(batch, fallback)
                 if frames and step >= next_warning:
                     logger.warning(
                         f"{frames} frames in steps {since} to {step} fit no rotation into the box (box_constraint); "
-                        f"they are flagged in batch['box_fallback']: {', '.join(sorted(names)[:5])}"
+                        f"they are flagged in batch['attributes']['box_fallback']: {', '.join(sorted(names)[:5])}"
                     )
                     frames, names, since, next_warning = 0, set(), step + 1, step + BOX_WARNING_EVERY
                 yield batch

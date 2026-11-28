@@ -64,7 +64,7 @@ def test_quickstart_datasets_builds_once_then_returns_the_config(tmp_path, monke
     work = tmp_path / "builds" / f".{name}.work"
     assert calls == [
         ["run", build.HUB_ROOT, "small", str(tmp_path / "builds"), "--max-residues", "2"]
-        + ["--work", str(work), "--keep-downloads", str(work / "downloads"), "--workers", "4"]
+        + ["--work", str(work), "--workers", "4"]
     ]
     assert quickstart.quickstart_datasets(batch_size=64, num_streams=4)[name]["batch_size"] == 64
     assert len(calls) == 1  # already there

@@ -10,7 +10,7 @@ from typing import Any
 
 import numpy as np
 
-from md_dataloaders.transforms.compose import with_residue_encodings
+from md_dataloaders.transforms.compose import with_attributes
 
 TRANSLATIONS = ("none", "com_noise", "box")
 
@@ -48,8 +48,8 @@ class RotoTranslate:
 
     ``box_constraint`` (the half-width of a box, standardised units): redraw the rotation up to ``max_tries`` times
     until the frame fits ``[-box_constraint, box_constraint]^3`` (``translation="box"``: its extent fits
-    ``2 * box_constraint``), keeping the best draw, and set ``box_fallback`` (bool) when none fits: the frame is
-    kept, for the caller to mask. ``translation``: ``"none"``, ``"com_noise"`` (Gaussian, std
+    ``2 * box_constraint``), keeping the best draw, and set ``attributes.box_fallback`` (bool) when none fits: the
+    frame is kept, for the caller to mask. ``translation``: ``"none"``, ``"com_noise"`` (Gaussian, std
     ``1 / sqrt(num_atoms)``; no box) or ``"box"`` (uniform over the shifts that keep the frame in the box; fallback:
     bounding box centred). ``rotate=False`` is the held-out pose (the frame's own orientation is the only draw).
     """
@@ -100,15 +100,15 @@ class RotoTranslate:
             else:
                 lo, hi = -self.box_constraint - best.min(axis=0), self.box_constraint - best.max(axis=0)
                 best = best + rng.uniform(lo.astype(np.float64), hi.astype(np.float64)).astype(best.dtype)
-        return {**sample, "x": best, "box_fallback": np.asarray(fallback)}
+        return with_attributes({**sample, "x": best}, box_fallback=np.asarray(fallback))
 
 
 @dataclass(frozen=True)
 class AtomNoise:
     """Gaussian coordinate noise of scale ``sigma ~ U[0, max_noise_nm]`` nm.
 
-    ``sigma`` is recorded in nm as ``residue.encodings.noise_scale``. On standardised coordinates: ``std`` in nm.
-    After :class:`ComposeEncodings`.
+    ``sigma`` is recorded in nm as ``attributes.noise_scale`` (0-d float32). On standardised coordinates: ``std`` in
+    nm.
     """
 
     max_noise_nm: float
@@ -120,5 +120,4 @@ class AtomNoise:
         sigma = np.float32(rng.uniform()) * np.float32(self.max_noise_nm)
         noise = rng.standard_normal(x.shape).astype(x.dtype)
         x = x + noise * np.float32(sigma / np.float32(self.std))
-        num_residues = sample["residue"]["encodings"]["aa_type"].shape[0]
-        return with_residue_encodings({**sample, "x": x}, noise_scale=np.full((num_residues,), sigma, np.float32))
+        return with_attributes({**sample, "x": x}, noise_scale=np.float32(sigma))

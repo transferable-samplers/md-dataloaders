@@ -34,8 +34,9 @@ def quickstart_datasets(
 
     Raises:
         ImportError: The build is missing and h5py is not installed (the ``preprocessing`` extra).
-        RuntimeError: The build failed, or ``root`` is left to its default and
-            :func:`md_dataloaders.paths.data_root` has none.
+        RuntimeError: The build failed, or :func:`md_dataloaders.paths.data_root` has none and is needed: for
+            ``root`` left to its default, or for a build, whose release download is kept under
+            :func:`md_dataloaders.paths.release_root`.
     """
     builds = builds_root() if root is None else Path(root)
     if not (builds / QUICKSTART_NAME / "simulations.json").exists():
@@ -48,11 +49,9 @@ def quickstart_datasets(
         logger.warning(
             f"building {builds / QUICKSTART_NAME} (a 5.7 GB download, a 2.2 GB build): about 15 minutes, once"
         )
-        # the release's files are downloaded whole into the work directory (reading their headers over the network
-        # takes longer than the download) and removed with it when the build is done
         work = builds / f".{QUICKSTART_NAME}.work"
         args = ["run", build.HUB_ROOT, QUICKSTART_SET, str(builds), "--max-residues", str(QUICKSTART_MAX_RESIDUES)]
-        args += ["--work", str(work), "--keep-downloads", str(work / "downloads"), "--workers", str(workers)]
+        args += ["--work", str(work), "--workers", str(workers)]
         try:
             build.main(args)
         except SystemExit as error:  # the build script's way of failing

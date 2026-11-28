@@ -23,10 +23,9 @@ def merge(sample: dict[str, Any], new: Mapping[str, Any], key: str) -> dict[str,
     return out
 
 
-def with_residue_encodings(sample: dict[str, Any], **extra: np.ndarray) -> dict[str, Any]:
-    """``sample`` with ``extra`` added to ``residue.encodings``."""
-    residue = sample["residue"]
-    return {**sample, "residue": {**residue, "encodings": {**residue["encodings"], **extra}}}
+def with_attributes(sample: dict[str, Any], **extra: np.ndarray) -> dict[str, Any]:
+    """``sample`` with ``extra`` added to its ``attributes`` (one value per sample, never padded)."""
+    return {**sample, "attributes": {**(sample.get("attributes") or {}), **extra}}
 
 
 @dataclass(frozen=True)

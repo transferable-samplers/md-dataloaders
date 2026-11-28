@@ -1,6 +1,6 @@
 # Building Datasets
 
-[`scripts/build_dataset.sh`](https://github.com/transferable-samplers/md-dataloaders/blob/main/scripts/build_dataset.sh) packs either source into a build, streaming the release from the Hub without copying it whole:
+[`scripts/build_dataset.sh`](https://github.com/transferable-samplers/md-dataloaders/blob/main/scripts/build_dataset.sh) packs either source into a build, downloading the release from the Hub:
 
 ```bash
 export MD_DATALOADERS_ROOT=/path/to/scratch/md-dataloaders   # builds go to $MD_DATALOADERS_ROOT/builds
@@ -22,7 +22,7 @@ It is one Python command (`python -m md_dataloaders.sources.<source>.build run .
 | ReplixDB large | 3617 GB | about a third of it | the same |
 | ManyPeptidesMD | 527 GB | 580 GB | 580 GB |
 
-Downloads are deleted as they are used, so the disk needed is the build plus its scratch copy, unless `KEEP_DOWNLOADS` keeps the release. With `KEEP_DOWNLOADS` the first step is also much faster: it reads every file's header, from the local copies rather than over the network. Each worker holds about 2 GB of RAM.
+The release is downloaded into `$MD_DATALOADERS_ROOT/releases/<source>` (or `DOWNLOAD_DIR`) and kept there, so a rerun, or another build of the same release (a different `TILT`, `BURN_IN` or `MAX_RESIDUES`), downloads nothing. Each worker holds about 2 GB of RAM.
 
 ## ReplixDB parameters
 
