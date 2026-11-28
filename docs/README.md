@@ -47,7 +47,7 @@ if __name__ == "__main__":  # the loader's workers are spawned processes
         ...
 ```
 
-`quickstart_datasets()` is the part of [ReplixDB](https://huggingface.co/datasets/transferable-samplers/ReplixDB) small with at most two amino acids per system: 4.4M frames of 4,187 simulations, monomers and dimers. The first call downloads 5.7 GB and packs it into a 2.2 GB build under `$MD_DATALOADERS_ROOT/builds/` (about 15 minutes); after that it returns at once.
+`quickstart_datasets()` is a subset of [ReplixDB](https://huggingface.co/datasets/transferable-samplers/ReplixDB) with at most two amino acids per system: 4.4M frames of 4,187 simulations, monomers and dimers. The first call downloads 5.7 GB and packs it into a 2.2 GB build under `$MD_DATALOADERS_ROOT/builds/` (about 15 minutes).
 
 > If `MD_DATALOADERS_ROOT` is not set, `$SCRATCH/md-dataloaders` is used.
 
@@ -56,8 +56,8 @@ For mixing datasets, resuming, the batch and its transformations, see [Usage](us
 ## Datasets
 
 Two sources are supported, both hosted on Hugging Face.
-- [ManyPeptidesMD](https://huggingface.co/datasets/transferable-samplers/many-peptides-md) (`manypeptides`)
 - [ReplixDB](https://huggingface.co/datasets/transferable-samplers/ReplixDB) (`replixdb`)
+- [ManyPeptidesMD](https://huggingface.co/datasets/transferable-samplers/many-peptides-md) (`manypeptides`)
 
 ## License
 

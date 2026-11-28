@@ -4,7 +4,7 @@
 
 ## Datasets
 
-Each source is packed once into a **build**: a directory of equal-size, pre-shuffled `.npz` shards, read whole and sequentially (see [Design](design.md#format) for the layout and the reasons behind it). The full-size builds take hours to days and hundreds of GB, so they are made ahead of training with a script (see [Building Datasets](building-datasets.md)).
+Each source is packed once into a **build**: a directory of equal-size, pre-shuffled `.npz` shards, read whole and sequentially (see [Design](design.md#format) for the layout and the rationale behind it). Large builds can take hours, so we recommend they are made ahead of training with a script (see [Building Datasets](building-datasets.md)).
 
 A stream is made from builds by name:
 
@@ -68,13 +68,13 @@ The following are optional, each enabled by a `transform` setting and documented
 |---|---|---|
 | `atom.encodings`, `residue.encodings` | `return_encodings` | Atom and residue ids for a model to embed. See [Encodings](encodings.md). |
 | `atom.permutations`, `residue.permutations` | `return_permutations` | The orders an autoregressive model reads a system in. See [Permutations](permutations.md). |
-| `energy_tables` | `energy_tables` | Force-field tables for replix: energies, forces and MD. Needs the `energy` extra. See [Energies](energy.md). |
+| `energy_tables` | `energy_tables` | Force-field tables for Replix: energies, forces and MD. Needs the `energy` extra. See [Energies](energy.md). |
 
 > A dotted key is nested: `atom.mask` is `batch["atom"]["mask"]`.
 
 ## Transformations
 
-Each sample is centred and divided by `normalization_std`, then padded to `max_atoms` and `max_residues`. These two and `return_permutations` are required; a setting that is unknown, missing or inconsistent is refused before any data is read. The remaining `transform` settings are random augmentations, applied per sample in one fixed order:
+Each sample is centred and divided by `normalization_std`, and its atom-wise arrays are padded to `max_atoms`. `max_residues` pads only the residue-wise arrays (`residue.mask`, `residue.encodings`, `residue.permutations`). `normalization_std`, `padding` (both `max_atoms` and `max_residues`) and `return_permutations` are required; a setting that is unknown, missing or inconsistent is refused before any data is read. The remaining `transform` settings are random augmentations, applied per sample in one fixed order:
 
 - `shuffle_chains` — present a dimer's two chains in a random order. Encodings, permutations and energy tables follow.
 - `roto_translation` — a uniform random rotation, optionally redrawn to fit a box (`box_constraint`), then a translation (`none`, `com_noise` or `box`).

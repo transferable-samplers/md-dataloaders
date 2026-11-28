@@ -61,4 +61,4 @@ A new source is one subpackage of `md_dataloaders/sources/` and one entry in `md
 - how a system's name splits into chains, and where the PDBs of a build's systems are,
 - a `build.py` describing its release to the shared packing steps (`md_dataloaders/sources/packing.py`).
 
-The two existing sources (`manypeptides`, `replixdb`) are the reference. See [Design](design.md#sources) for how the rest of the library reads a source.
+The two existing sources (`replixdb`, `manypeptides`) are the reference. See [Design](design.md#sources) for how the rest of the library reads a source.
