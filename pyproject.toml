@@ -20,7 +20,7 @@ dependencies = [
 [project.optional-dependencies]
 preprocessing = ["h5py", "openmm"]  # h5py: the ReplixDB build; openmm: topology (reads the PDBs)
 # md_dataloaders.energy: replix's energies and forces (its pins bring jax; its openmm extra builds the systems)
-energy = ["replix[openmm] @ git+https://github.com/transferable-samplers/replix.git@5c437467b198fef18f1c36be99e5c885d2d5775a"]
+energy = ["replix[openmm] @ git+https://github.com/transferable-samplers/replix.git@b3c12638a749449558159e7ef78d85ef55247970"]
 test = ["pytest", "openmm", "h5py"]
 dev = ["pre-commit>=3.6", "pytest-cov>=7.0"]
 
