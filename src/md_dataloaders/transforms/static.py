@@ -156,7 +156,8 @@ class EnergyTables:
     ``attributes.simulation_cfg_idx`` joined in the sample's order (:func:`md_dataloaders.energy.params.system_tables`),
     with its ``attributes.com_r0_nm`` restraint (0: none). Stacked into a batch and through ``rx.pair_tables``, they
     are the tables of ``spec``'s functions
-    (``rx.make_force_fn(spec)(rx.pair_tables(spec, batch["energy_tables"]), positions)``), row ``i`` sample ``i``.
+    (``rx.make_energy_and_force_fn(spec)(rx.pair_tables(spec, batch["energy_tables"]), positions)``), row ``i``
+    sample ``i``.
     ``params[k]``: build ``k``'s parameters by configuration index
     (:func:`md_dataloaders.energy.params.load_energy_params`).
     """

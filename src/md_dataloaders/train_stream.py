@@ -60,8 +60,8 @@ class TrainStream:
     forces::
 
         spec = stream.energy_spec
-        force = rx.make_force_fn(spec)
-        energy, forces = force(rx.pair_tables(spec, batch["energy_tables"]), x * stream.normalization_std)
+        energy_and_force = rx.make_energy_and_force_fn(spec)
+        energy, forces = energy_and_force(rx.pair_tables(spec, batch["energy_tables"]), x * stream.normalization_std)
 
     ``x`` standardised, as ``batch["x"]`` (its padding atoms are moved out of the way by replix); kJ/mol and kJ/mol/nm,
     zero on padding atoms.

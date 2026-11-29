@@ -133,8 +133,8 @@ def test_a_batch_at_pdb_coordinates_has_openmms_energies_and_forces(tmp_path, bu
         x[i, : len(pos)] = (pos - pos.mean(0) + 0.3) / STD  # any rigid move leaves the energy unchanged
     mask = jax.numpy.asarray(batch["atom"]["mask"])
     spec = stream.energy_spec
-    force = jax.jit(rx.make_force_fn(spec))  # the caller's whole interface
-    e, f = force(rx.pair_tables(spec, batch["energy_tables"]), x * stream.normalization_std)  # padding atoms at zero
+    energy_and_force = rx.make_energy_and_force_fn(spec)  # the caller's whole interface
+    e, f = energy_and_force(rx.pair_tables(spec, batch["energy_tables"]), x * stream.normalization_std)  # pads at 0
     assert np.allclose(e, expected_e, rtol=1e-8, atol=1e-6)
     assert np.allclose(f, expected_f, rtol=1e-7, atol=1e-5 * np.abs(expected_f).max())
     assert not np.any(np.asarray(f)[~np.asarray(mask)])
@@ -151,7 +151,7 @@ def test_a_dimer_presented_in_either_chain_order_carries_that_orders_tables(stre
     topology = stream.topologies[k]
     s, cfg = next((s, c) for s, c in simulated_systems(stream.mix.sources[k]) if "_" in topology.sequences[s])
     step = EnergyTables(stream.topologies, stream.energy_params, stream.energy_spec)
-    force = rx.make_force_fn(stream.energy_spec)
+    energy_and_force = rx.make_energy_and_force_fn(stream.energy_spec)
     e0, f0, pos = openmm_energy_forces(pdb_of(stream, k, s), SIMULATION_CFGS[cfg], 3.0)
     for swap in (False, True):
         attributes = {"simulation_cfg_idx": cfg, "com_r0_nm": 3.0}
@@ -159,7 +159,7 @@ def test_a_dimer_presented_in_either_chain_order_carries_that_orders_tables(stre
         tables = jax.tree.map(lambda a: a[None], step(sample, None)["energy_tables"])
         tables = rx.pair_tables(stream.energy_spec, tables)
         order = chain_order(stream, k, s, swap)
-        e, f = force(tables, rx.pad_positions([pos[order]], stream.energy_spec.n_atoms))
+        e, f = energy_and_force(tables, rx.pad_positions([pos[order]], stream.energy_spec.n_atoms))
         assert np.isclose(float(e[0]), e0, rtol=1e-10)
         assert np.allclose(np.asarray(f[0, : len(order)]), f0[order], atol=1e-8 * np.abs(f0).max())
 
@@ -189,9 +189,8 @@ def test_the_table_sizes_are_cached_so_a_restart_joins_one_system_per_configurat
         energy.system_parts(first.energy_params[0][cfg], topology.chain_rows(seq), np.nan)
         for seq, cfg in simulated_systems(build)
     ]
-    full = rx.make_spec(
-        parts[:1], "float64", "dense", n_atoms=160, atom_multiple=1, sizes=rx.system_sizes(parts), com=True
-    )
+    sizes = {**rx.system_sizes(parts), "n_atoms": 160}
+    full = rx.make_spec(parts[:1], "float64", "dense", atom_multiple=1, sizes=sizes, com=True)
     assert first.energy_spec == full
 
     joined = []
@@ -243,7 +242,7 @@ def test_a_held_out_system_has_openmms_energies_and_forces():
     params = pdb_table_parts(pdb_path, "manypeptides")
     reference = ReferenceData("manypeptides", "val", pdb_path.stem, x, STD, 310.0, {}, pdb_path, None, params)
     spec = rx.make_spec([reference.table_parts], "float64", atom_multiple=1)  # the caller's whole interface
-    force = rx.make_force_fn(spec, rx.pair_tables(spec, rx.make_atom_tables(spec, [reference.table_parts])))
-    e, f = force(x * reference.normalization_std)
+    tables = rx.pair_tables(spec, rx.make_atom_tables(spec, [reference.table_parts]))
+    e, f = rx.make_energy_and_force_fn(spec)(tables, x * reference.normalization_std)
     assert np.allclose(e, expected_e, rtol=1e-8)
     assert np.allclose(np.asarray(f)[:, : pos.shape[0]], expected_f, atol=1e-6 * np.abs(expected_f).max())

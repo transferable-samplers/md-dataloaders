@@ -30,12 +30,12 @@ import replix as rx
 jax.config.update("jax_enable_x64", True)  # for dtype "float64" or "mixed"
 
 spec = stream.energy_spec
-force = jax.jit(rx.make_force_fn(spec))  # or rx.make_energy_fn(spec) for energies only
+energy_and_force = rx.make_energy_and_force_fn(spec)  # or make_energy_fn / make_force_fn for one of them
 
 for batch in stream.batches(start_step):
     tables = rx.pair_tables(spec, batch["energy_tables"])  # onto the device, pair matrices formed
     x_nm = batch["x"] * stream.normalization_std
-    energy, forces = force(tables, x_nm)  # kJ/mol (B,), kJ/mol/nm (B, max_atoms, 3)
+    energy, forces = energy_and_force(tables, x_nm)  # kJ/mol (B,), kJ/mol/nm (B, max_atoms, 3)
 ```
 
 - **Padding atoms need no masking.** Replix moves them out of the way itself, and their forces come back as zero.
@@ -82,8 +82,7 @@ reference = get_reference_data(
 
 spec = rx.make_spec([reference.table_parts], "float64", atom_multiple=1)
 tables = rx.pair_tables(spec, rx.make_atom_tables(spec, [reference.table_parts]))
-force = rx.make_force_fn(spec, tables)
-energy, forces = force(reference.x * reference.normalization_std)
+energy, forces = rx.make_energy_and_force_fn(spec)(tables, reference.x * reference.normalization_std)
 ```
 
 ## Things to know

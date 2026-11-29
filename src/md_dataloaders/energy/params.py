@@ -222,8 +222,9 @@ def energy_spec(
     by configuration index (:func:`load_energy_sizes`); ``dtype``, ``pair_mode``: replix's.
 
     Raises:
-        ValueError: The configurations' potentials differ in form (replix compiles them differently: ff14SB/OBC1
-            with a GBNeck2 force field), so their systems cannot share a batch.
+        ValueError: A system has more than ``n_atoms`` atoms, or the configurations' potentials differ in form
+            (replix compiles them differently: ff14SB/OBC1 with a GBNeck2 force field), so their systems cannot
+            share a batch.
     """
     rx = _replix()
     first: dict[int, rx.TableParts] = {}  # one system per configuration: its force field's constants
@@ -231,10 +232,13 @@ def energy_spec(
         for seq, cfg in pairs:
             if cfg not in first:
                 first[cfg] = system_parts(by_cfg[cfg], topology.chain_rows(seq), np.nan)
-    largest = rx.max_sizes([dict(by_cfg[cfg]) for by_cfg in sizes for cfg in by_cfg])
+    all_sizes = [by_cfg[cfg] for by_cfg in sizes for cfg in by_cfg]
+    largest = {name: max(s[name] for s in all_sizes) for name in all_sizes[0]}
+    if largest["n_atoms"] > n_atoms:
+        raise ValueError(f"a system has {largest['n_atoms']} atoms, more than the padding's {n_atoms}")
+    largest["n_atoms"] = n_atoms
     specs = {
-        cfg: rx.make_spec([p], dtype, pair_mode, n_atoms=n_atoms, atom_multiple=1, sizes=largest, com=True)
-        for cfg, p in first.items()
+        cfg: rx.make_spec([p], dtype, pair_mode, atom_multiple=1, sizes=largest, com=True) for cfg, p in first.items()
     }
     if len(set(specs.values())) > 1:
         names = [SIMULATION_CFGS[c] for c in specs]

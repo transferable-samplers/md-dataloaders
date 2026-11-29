@@ -14,7 +14,8 @@ then padded to the stream's spec (``rx.make_atom_tables``, numpy; :mod:`.params`
 The package does not evaluate anything: it hands replix what replix takes. A training stream made with
 ``energy_tables`` carries, per sample, the replix per-atom tables of its system (built in the loader's workers, numpy)
 for one spec of the whole stream (``stream.energy_spec``: the padding's atom count, every other size the stream's
-largest), so ``rx.make_force_fn(spec)(rx.pair_tables(spec, batch["energy_tables"]), positions)`` evaluates any batch
+largest), so ``rx.make_energy_and_force_fn(spec)(rx.pair_tables(spec, batch["energy_tables"]), positions)`` evaluates
+any batch
 with one compilation;
 the force field is in the tables, so ReplixDB's two configurations share it (ManyPeptidesMD's OBC1 cannot join them:
 the stream refuses the mix). A held-out system carries its ``rx.TableParts`` for ``rx.make_spec`` /

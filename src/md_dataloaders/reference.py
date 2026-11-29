@@ -43,8 +43,8 @@ class ReferenceData:
     (:mod:`md_dataloaders.energy`)::
 
         spec = rx.make_spec([reference.table_parts], "float64", atom_multiple=1)
-        force = rx.make_force_fn(spec, rx.pair_tables(spec, rx.make_atom_tables(spec, [reference.table_parts])))
-        energy, forces = force(x * reference.normalization_std)
+        tables = rx.pair_tables(spec, rx.make_atom_tables(spec, [reference.table_parts]))
+        energy, forces = rx.make_energy_and_force_fn(spec)(tables, x * reference.normalization_std)
     """
 
     source: str
