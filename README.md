@@ -4,6 +4,9 @@
 
 ## MD Dataloaders
 
+> [!WARNING]
+> This is a newly released codebase, API changes will be minimised but may be required. Contributions, opinions and feedback welcome! 
+
 So you want random dataloading over a billion molecular dynamics frames? You're in the right place!
 
 A library for **deterministic, resumable training streams of molecular dynamics frames**, with encodings, augmentations, and mixed-batch force field evaluations built in!
