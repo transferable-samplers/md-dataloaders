@@ -117,6 +117,7 @@ def test_tilt_mask():
         assert gaps.max() <= np.ceil(1 / p), (k, gaps.max())
     assert keep[rung == 0].all()
     assert np.array_equal(tilt_mask(rung, K, None, 42, 7), np.ones_like(keep))
+    assert np.array_equal(tilt_mask(rung, K, float("inf"), 42, 7), rung == 0)  # inf: the coldest rung only
     print(
         f"tilt_mask: rho {rho}, {K} rungs x {F} frames: counts p_k F within 1, gaps floor/ceil(1/p_k), "
         f"kept {keep.mean():.3f}"

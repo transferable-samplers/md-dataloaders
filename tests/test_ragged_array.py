@@ -211,6 +211,7 @@ def test_fingerprints(ragged_dir, tmp_path):
         ("replixdb-remd-small-burn0p1-tilt8-frames", {"set": "small", "burn_in": 0.1, "tilt": 8.0}),
         ("replixdb-remd-large-burn0-tilt1-frames", {"set": "large", "burn_in": 0.0, "tilt": 1.0}),
         ("replixdb-remd-medium-burn0p25-tilt2p5-frames", {"set": "medium", "burn_in": 0.25, "tilt": 2.5}),
+        ("replixdb-remd-small-burn0-tiltinf-frames", {"set": "small", "burn_in": 0.0, "tilt": float("inf")}),
         ("replixdb-remd-small-burn1e-05-tilt1e+06-frames", {"set": "small", "burn_in": 1e-5, "tilt": 1e6}),
         (
             "replixdb-remd-small-burn0p1-tilt8-max2res-frames",

@@ -84,7 +84,8 @@ def dataset_name(params: dict[str, Any]) -> str:
     ``set``, ``burn_in`` and ``tilt`` always; ``forcefield`` (the force fields kept, None: all) and ``max_residues``
     (the largest system kept, None: all) when the build is filtered. The name is
     ``replixdb-remd-<set>-burn<burn_in>-tilt<tilt>[-<forcefield>...][-max<N>res]-frames``, numbers as ``%g`` with ``p``
-    for the decimal point (``burn0p1``). The build script names its output with this.
+    for the decimal point (``burn0p1``); an infinite tilt (the coldest rung only) is ``tiltinf``. The build script
+    names its output with this.
 
     Raises:
         ValueError: A value does not survive the name (it could not be checked against the build exactly).
@@ -134,7 +135,8 @@ def parse_dataset_name(name: str) -> dict[str, Any]:
         raise bad
     set_, _, rest = body.partition("-")  # rest: burn<B>-tilt<T>
     burn, _, tilt_tag = rest.rpartition("-tilt")
-    burn_in, tilt = _untag(burn.removeprefix("burn")), _untag(tilt_tag)
+    burn_in = _untag(burn.removeprefix("burn"))
+    tilt = float("inf") if tilt_tag == "inf" else _untag(tilt_tag)  # tiltinf: the coldest rung only
     if not (set_.isascii() and set_.isalpha() and set_.islower()) or not burn.startswith("burn"):
         raise bad
     if burn_in is None or tilt is None:

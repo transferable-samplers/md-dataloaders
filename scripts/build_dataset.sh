@@ -22,7 +22,8 @@
 # ReplixDB only (each is part of the dataset name; see docs/building-datasets.md):
 #   SET             small, medium or large
 #   BURN_IN         fraction of every replica's frames dropped from its start (default 0.1)
-#   TILT            subsamples the hotter temperatures: the hottest keeps 1/TILT of its frames (default 8; 1: all)
+#   TILT            subsamples the hotter temperatures: the hottest keeps 1/TILT of its frames (default 8; 1: all; inf: the coldest
+#                   rung only)
 #   FORCEFIELD      only this force field (default both)
 #   MAX_RESIDUES    only the systems of at most this many amino acids (default all)
 set -euo pipefail

@@ -15,7 +15,8 @@ Which frames are samples (all recorded in ``build_params``, and in the build's n
 
 - ``--burn-in F`` (default 0.1): the first ``floor(F * n_frames)`` frames of every replica are dropped.
 - ``--tilt RHO`` (default 8; 1 keeps every frame): the coldest rung keeps every frame and rung ``k`` of a
-  simulation's ``K``-rung ladder keeps the fraction ``p_k = RHO^(-k / (K - 1))``, so the hottest keeps ``1 / RHO``. On
+  simulation's ``K``-rung ladder keeps the fraction ``p_k = RHO^(-k / (K - 1))``, so the hottest keeps ``1 / RHO``.
+  ``inf`` keeps the coldest rung only: no sample above the target temperature. On
   the (geometric) ladders this is ``w(T) = (T_min / T)^alpha`` with ``alpha = ln RHO / ln(T_max / T_min)``. Thinned in
   time, not at random: a rung's frames (after burn-in; whichever replica held the rung at each frame) in time order
   ``j`` are kept where ``floor(j p_k + u) > floor((j - 1) p_k + u)``, with phase ``u ~ U[0, 1)`` from
@@ -320,7 +321,7 @@ def add_plan_args(q: argparse.ArgumentParser) -> None:
         default=8.0,
         metavar="RHO",
         help="temperature tilt: rung k of K keeps RHO^(-k/(K-1)) of its frames, evenly spaced in time "
-        "with a random phase (coldest all, hottest 1/RHO; 1: every frame); default 8",
+        "with a random phase (coldest all, hottest 1/RHO; 1: every frame; inf: the coldest rung only); default 8",
     )
     q.add_argument("--forcefield", action="append", help="only this force field (repeatable; default all)")
     q.add_argument(
