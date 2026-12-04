@@ -12,8 +12,8 @@ radius in nm (null for a monomer).
 
 :class:`SimulationsMetadata` is a step-stream ``enrich`` hook (:class:`md_dataloaders.streams.step_stream.Enrich`):
 called on a decoded sample, it adds ``sequence`` (str), ``seq_idx`` (int32, into ``sequences``) and the sample's
-``attributes``, the conditions it was simulated under: ``temperature`` (float32, K, the decoded field),
-``simulation_cfg_idx`` (int16, into ``SIMULATION_CFGS``), ``com_r0_nm`` (float32, the centre-of-mass restraint radius;
+``attributes``, the conditions it was simulated under: ``temperature`` (float32, K, the decoded field), ``frame``
+(int32, the decoded field: the frame's index in its simulation's trajectory), ``simulation_cfg_idx`` (int16, into ``SIMULATION_CFGS``), ``com_r0_nm`` (float32, the centre-of-mass restraint radius;
 0 without one) and ``num_chains`` (int32), all but ``temperature`` looked up by ``simulation_id``. Transforms add to
 ``attributes`` what they draw (``box_fallback``, ``noise_scale``).
 """
@@ -44,7 +44,7 @@ class SimulationsMetadata:
     ``record``: the file's other top-level keys (the source's, e.g. ``release_versions``).
     """
 
-    requires: ClassVar[tuple[str, ...]] = ("simulation_id", "temperature")  # the fields enriching a sample reads
+    requires: ClassVar[tuple[str, ...]] = ("simulation_id", "temperature", "frame")  # the fields enriching a sample reads
 
     build_id: str
     sequences: tuple[str, ...]
@@ -74,6 +74,7 @@ class SimulationsMetadata:
         sample["seq_idx"] = np.asarray(seq_idx, dtype=np.int32)
         sample["attributes"] = {
             "temperature": np.asarray(sample["temperature"], np.float32),
+            "frame": np.asarray(sample["frame"], np.int32),
             "simulation_cfg_idx": np.asarray(self.sim_to_cfg[sid], dtype=np.int16),
             "com_r0_nm": np.asarray(0.0 if np.isnan(com_r0) else com_r0, np.float32),
             "num_chains": np.asarray(len(sequence.split(CHAIN_SEPARATOR)), np.int32),

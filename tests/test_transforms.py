@@ -330,7 +330,7 @@ def test_real_hooks_worker_invariant(mini_build, workers):
         assert all(np.array_equal(la[k], lb[k], equal_nan=la[k].dtype.kind == "f") for k in la)  # x: NaN-free
     assert local[0]["x"].shape == (8, 160, 3)
     attributes = local[0]["attributes"]
-    want = {"temperature", "simulation_cfg_idx", "com_r0_nm", "num_chains", "box_fallback", "noise_scale"}
+    want = {"temperature", "frame", "simulation_cfg_idx", "com_r0_nm", "num_chains", "box_fallback", "noise_scale"}
     assert set(attributes) == want  # the last two: chain()'s box and noise
     assert all(v.shape == (8,) for v in attributes.values())
     assert not np.isnan(attributes["com_r0_nm"]).any()

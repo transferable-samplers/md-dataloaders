@@ -64,6 +64,7 @@ A batch is a nested dict of numpy arrays, every leaf with the sample as its lead
 | Key | Dtype | Description |
 |---|---|---|
 | `temperature` | float32 | Simulation temperature in K. |
+| `frame` | int32 | The frame's index in its simulation's trajectory (ReplixDB: within its replica, counted from the start, burn-in included). |
 | `simulation_cfg_idx` | int16 | The force field and settings the frame was simulated with (`md_dataloaders.simulation_cfgs.SIMULATION_CFGS`). |
 | `com_r0_nm` | float32 | Radius of a dimer's centre-of-mass restraint in nm. 0 without one (a monomer). |
 | `num_chains` | int32 | The system's chain count: 1 or 2. |
