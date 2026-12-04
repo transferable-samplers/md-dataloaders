@@ -25,7 +25,9 @@ h5py = pytest.importorskip("h5py")  # the preprocessing extra
 from md_dataloaders.format.ragged_array import load_ragged_array_shards  # noqa: E402
 from md_dataloaders.simulation_cfgs import ENERGY_CFGS, SIMULATION_CFGS  # noqa: E402
 from md_dataloaders.sources.replixdb import load_replixdb_dataset  # noqa: E402
-from md_dataloaders.sources.replixdb.build import simulation_cfg, tilt_mask  # noqa: E402
+from md_dataloaders.sources.replixdb import simulation_cfg  # noqa: E402
+from md_dataloaders.sources.replixdb.build import tilt_mask  # noqa: E402
+from md_dataloaders.sources.replixdb.relabel import relabel  # noqa: E402
 from md_dataloaders.sources.simulations import load_simulations  # noqa: E402
 
 SRC = str(Path(__file__).parents[1] / "src")
@@ -72,10 +74,31 @@ def test_simulation_cfg_long_protocol():
     """Systems over 24 amino acids (over all chains) ran the long protocol: their own configuration, same potential."""
     short, long = "Ac-" + "A" * 24 + "-NH2", "Ac-" + "A" * 25 + "-NH2"
     dimer = "Ac-" + "A" * 12 + "-NH2_Ac-" + "G" * 13 + "-NH2"
-    assert [simulation_cfg("gb99dms", s) for s in (short, long, dimer)] == ["gb99dms", "gb99dms_long", "gb99dms_long"]
-    assert simulation_cfg("ff14sbonlysc", long) == "ff14sbonlysc_long"
+    assert [simulation_cfg("gb99dms", s) for s in (short, long, dimer)] == [
+        "replixdb-gb99dms-short", "replixdb-gb99dms-long", "replixdb-gb99dms-long"
+    ]  # fmt: skip
+    assert simulation_cfg("ff14sbonlysc", long) == "replixdb-ff14sbonlysc-long"
+    # 0 ManyPeptidesMD, 1 / 2 ReplixDB short, 3 / 4 ReplixDB long
+    assert SIMULATION_CFGS == (
+        "manypeptides", "replixdb-ff14sbonlysc-short", "replixdb-gb99dms-short", "replixdb-ff14sbonlysc-long",
+        "replixdb-gb99dms-long",
+    )  # fmt: skip
     for ff in ("ff14sbonlysc", "gb99dms"):
-        assert f"{ff}_long" in SIMULATION_CFGS and ENERGY_CFGS[f"{ff}_long"] == ENERGY_CFGS[ff]
+        assert ENERGY_CFGS[f"replixdb-{ff}-long"] == ENERGY_CFGS[f"replixdb-{ff}-short"]
+
+
+def test_relabel_renames_old_builds_in_place(tmp_path):
+    """A build finalized with bare forcefield names gets the current ones in plan.json and simulations.json."""
+    long = "Ac-" + "A" * 25 + "-NH2"
+    old = [("H-G-OH", "gb99dms"), (long, "ff14sbonlysc")]
+    plan = {"simulations": [dict(simulation_id=i, group=sys_, simulation_cfg=ff) for i, (sys_, ff) in enumerate(old)]}
+    sims = {"simulations": [dict(simulation_id=i, sequence=sys_, simulation_cfg=ff) for i, (sys_, ff) in enumerate(old)]}
+    (tmp_path / "plan.json").write_text(json.dumps(plan))
+    (tmp_path / "simulations.json").write_text(json.dumps(sims))
+    assert relabel(tmp_path) == 4 and relabel(tmp_path) == 0  # idempotent
+    for name in ("plan.json", "simulations.json"):
+        cfgs = [s["simulation_cfg"] for s in json.loads((tmp_path / name).read_text())["simulations"]]
+        assert cfgs == ["replixdb-gb99dms-short", "replixdb-ff14sbonlysc-long"]
 
 
 def test_tilt_mask():
@@ -162,7 +185,7 @@ def test_build(tmp_path):
     assert radii == {sid: (2.5 + int(sys_[1]) / 10 if "_" in sys_ else None) for sid, sys_ in systems.items()}, radii
     assert meta.record == {"release_versions": {"format_version": 5, "simulation_version": 1, "stats_version": 1}}
     cfgs = {sid: SIMULATION_CFGS[meta.sim_to_cfg[sid]] for sid in systems}
-    assert cfgs == {sid: cfg_of_row(sid) for sid in systems}
+    assert cfgs == {sid: f"replixdb-{cfg_of_row(sid)}-short" for sid in systems}
     print(
         f"simulations.json: {len(meta.sequences)} sequences, every sample's simulation_id maps to its system, "
         f"configuration and radius {radii}, {meta.record}"
@@ -227,7 +250,7 @@ def test_build(tmp_path):
     index = tmp / "rel/trajectories/remd/small/index.csv"
     good = index.read_text()
     index.write_text(good.replace("gb99dms", "tip3p"))
-    assert "['tip3p'] are not in" in run("plan", tmp / "rel", "small", tmp / "work-bad-cfg", ok=False)
+    assert "['replixdb-tip3p-short'] are not in" in run("plan", tmp / "rel", "small", tmp / "work-bad-cfg", ok=False)
     index.write_text(good)
     print("plan refuses a forcefield not in simulation_cfgs")
     with np.load(out_a / files[0]) as z:
@@ -285,7 +308,7 @@ def test_run_builds_a_subset_named_for_its_filter(tmp_path):
     one = load_replixdb_dataset(builds, "replixdb-remd-small-burn0-tilt1-gb99dms-max2res-frames")
     assert one.build_params["forcefield"] == ["gb99dms"]
     simulations = load_simulations(one)
-    assert {SIMULATION_CFGS[c] for c in simulations.sim_to_cfg[simulations.sim_to_seq >= 0]} == {"gb99dms"}
+    assert {SIMULATION_CFGS[c] for c in simulations.sim_to_cfg[simulations.sim_to_seq >= 0]} == {"replixdb-gb99dms-short"}
     assert load_ragged_array_shards(builds / "replixdb-remd-small-burn0-tilt1-gb99dms-max2res-frames").build_id != (
         shards.build_id
     )

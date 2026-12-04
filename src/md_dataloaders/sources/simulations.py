@@ -3,7 +3,7 @@
 The build's ``finalize`` writes ``simulations.json`` next to the shards::
 
     {"build_id": ..., <source-specific record, e.g. ReplixDB's "release_versions", ManyPeptidesMD's "revision">,
-     "simulations": [{"simulation_id": 0, "sequence": "AK", "simulation_cfg": "gb99dms", "com_r0_nm": null}, ...]}
+     "simulations": [{"simulation_id": 0, "sequence": "AK", "simulation_cfg": "replixdb-gb99dms-short", "com_r0_nm": null}, ...]}
 
 per simulation: its ``sequence`` (ReplixDB's index.csv system; in every source :data:`CHAIN_SEPARATOR` joins a
 multi-chain system's chains and appears in no chain's name), its simulation

@@ -32,9 +32,9 @@ from md_dataloaders.permutations.by_residue import (
     atom_permutation,
     chain_permutations,
 )
-from md_dataloaders.simulation_cfgs import SIMULATION_CFGS
 from md_dataloaders.sources import SOURCES, load_topology
 from md_dataloaders.sources.manypeptides.pdbs import plain_sequence
+from md_dataloaders.sources.replixdb import FORCEFIELDS
 from md_dataloaders.sources.replixdb.pdbs import chain_names
 from md_dataloaders.sources.simulations import load_simulations
 from md_dataloaders.testing import write_ragged_array_dir
@@ -241,12 +241,14 @@ def test_chains_must_agree_between_systems_and_configurations():
 
 def test_replixdb_topology(tmp_path):
     sequences = [n.split("/")[1] for n in REPLIXDB]
-    for cfg in SIMULATION_CFGS:  # write_ragged_array_dir cycles the simulations through every configuration
-        (tmp_path / "root" / "pdbs" / "small" / cfg).mkdir(parents=True)
+    for ff in FORCEFIELDS:  # the PDB folder of each configuration the build cycles through
+        (tmp_path / "root" / "pdbs" / "small" / ff).mkdir(parents=True)
         for s in sequences:
-            shutil.copy(FIXTURES / "pdbs" / "replixdb" / f"{s}.pdb", tmp_path / "root" / "pdbs" / "small" / cfg)
+            shutil.copy(FIXTURES / "pdbs" / "replixdb" / f"{s}.pdb", tmp_path / "root" / "pdbs" / "small" / ff)
     atoms = {n.split("/")[1]: topology_of(n).num_atoms for n in REPLIXDB}
-    write_ragged_array_dir(tmp_path / "build", 12, 4, sequences=sequences, atom_counts=atoms)
+    # three configurations, so Ac-AH-NHMe's simulations 1 and 11 differ in forcefield (PDB folder)
+    rx_cfgs = ("replixdb-ff14sbonlysc-long", "replixdb-ff14sbonlysc-short", "replixdb-gb99dms-short")
+    write_ragged_array_dir(tmp_path / "build", 12, 4, sequences=sequences, atom_counts=atoms, cfgs=rx_cfgs)
     shards = load_ragged_array_shards(tmp_path / "build")
     simulations = load_simulations(shards)
     topology = load_topology(SOURCES["replixdb"], shards, simulations, tmp_path / "root", workers=2)

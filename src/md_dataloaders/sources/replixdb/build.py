@@ -24,9 +24,10 @@ Which frames are samples (all recorded in ``build_params``, and in the build's n
 - ``--max-residues N``: only the systems of at most ``N`` amino acids over all their chains. The release's h5 shards
   are grouped by size, so only the ones needed are read.
 
-A simulation's configuration (``simulations.json``) is its ``index.csv`` forcefield, with ``_long`` for the long
-protocol (:func:`simulation_cfg`): systems of more than :data:`SHORT_PROTOCOL_MAX_RESIDUES` amino acids ran twice as
-long with frames saved half as often, so the same ``frame`` index is twice the simulated time.
+A simulation's configuration (``simulations.json``) is ``replixdb-<index.csv forcefield>-<protocol>``
+(:func:`md_dataloaders.sources.replixdb.simulation_cfg`): systems of more than 24 amino acids ran the ``long``
+protocol, twice as long with frames saved half as often, so the same ``frame`` index is twice the simulated time;
+the others the ``short`` one.
 
 Per sample a shard holds ``simulation_id`` (int32, the ``index.csv`` id), ``replica`` (int16) and ``frame`` (int32):
 the sample is the h5 group's ``positions[replica, frame]`` exactly; and ``temperature`` (float32, K):
@@ -49,7 +50,7 @@ import numpy as np
 from md_dataloaders.simulation_cfgs import SIMULATION_CFGS
 from md_dataloaders.sources import packing
 from md_dataloaders.sources.packing import FIRST_FREE_TAG, SEED, Packing
-from md_dataloaders.sources.replixdb import CHAIN_SEPARATOR, dataset_name, num_residues
+from md_dataloaders.sources.replixdb import CHAIN_SEPARATOR, dataset_name, num_residues, simulation_cfg
 
 HUB_ROOT = "hf://datasets/transferable-samplers/ReplixDB"
 META = np.dtype(
@@ -59,12 +60,6 @@ FIELDS = ("simulation_id", "replica", "frame", "temperature")
 SETS = ("small", "medium", "large")
 TILT_TAG = FIRST_FREE_TAG
 BUILD_PARAMS = ("set", "burn_in", "tilt", "seed", "forcefield", "max_residues")
-SHORT_PROTOCOL_MAX_RESIDUES = 24  # larger systems ran the long protocol (2x the run, frames half as often)
-
-
-def simulation_cfg(forcefield, system):
-    """The simulation configuration (a :data:`SIMULATION_CFGS` name) of ``system`` run with ``forcefield``."""
-    return f"{forcefield}_long" if num_residues(system) > SHORT_PROTOCOL_MAX_RESIDUES else forcefield
 
 
 def open_h5(root, path, revision, download_dir):

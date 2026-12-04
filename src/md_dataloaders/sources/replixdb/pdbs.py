@@ -1,7 +1,7 @@
 """ReplixDB's topology PDBs: one tar per set on the Hub (``pdbs/pdbs_<set>.tar``).
 
-A tar holds ``<forcefield>/<system>.pdb``: ``forcefield`` is the simulation configuration
-(:data:`md_dataloaders.simulation_cfgs.SIMULATION_CFGS`) and ``system`` the sequence of ``simulations.json``
+A tar holds ``<forcefield>/<system>.pdb``: ``forcefield`` is the ``index.csv`` forcefield of the simulation
+configuration (:func:`md_dataloaders.sources.replixdb.cfg_forcefield`) and ``system`` the sequence of ``simulations.json``
 (``H-A-NH2``; a dimer's chains joined by ``_``, in the PDB's chain order). :func:`download_replixdb_pdbs` extracts a
 set's tar to ``<root>/pdbs/<set>/``, and :func:`replixdb_pdb_path` names one system's file there.
 """
@@ -13,7 +13,7 @@ from pathlib import Path
 from md_dataloaders.format.ragged_array import RaggedArrayShards
 from md_dataloaders.simulation_cfgs import SIMULATION_CFGS
 from md_dataloaders.sources.download import fetch_dir
-from md_dataloaders.sources.replixdb import CHAIN_SEPARATOR
+from md_dataloaders.sources.replixdb import CHAIN_SEPARATOR, cfg_forcefield
 from md_dataloaders.sources.simulations import SimulationsMetadata
 
 REPO_ID = "transferable-samplers/ReplixDB"
@@ -32,7 +32,7 @@ def replixdb_pdb_dir(root: str | Path, set_: str) -> Path:
 
 def replixdb_pdb_path(root: str | Path, set_: str, simulation_cfg: str, sequence: str) -> Path:
     """The PDB of ``sequence`` simulated with ``simulation_cfg`` in ``set_``, under ``root``."""
-    return replixdb_pdb_dir(root, set_) / simulation_cfg / f"{sequence}.pdb"
+    return replixdb_pdb_dir(root, set_) / cfg_forcefield(simulation_cfg) / f"{sequence}.pdb"
 
 
 def download_replixdb_pdbs(root: str | Path, sets: Sequence[str]) -> None:
