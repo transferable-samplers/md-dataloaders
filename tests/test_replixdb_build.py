@@ -23,9 +23,9 @@ import pytest
 h5py = pytest.importorskip("h5py")  # the preprocessing extra
 
 from md_dataloaders.format.ragged_array import load_ragged_array_shards  # noqa: E402
-from md_dataloaders.simulation_cfgs import SIMULATION_CFGS  # noqa: E402
+from md_dataloaders.simulation_cfgs import ENERGY_CFGS, SIMULATION_CFGS  # noqa: E402
 from md_dataloaders.sources.replixdb import load_replixdb_dataset  # noqa: E402
-from md_dataloaders.sources.replixdb.build import tilt_mask  # noqa: E402
+from md_dataloaders.sources.replixdb.build import simulation_cfg, tilt_mask  # noqa: E402
 from md_dataloaders.sources.simulations import load_simulations  # noqa: E402
 
 SRC = str(Path(__file__).parents[1] / "src")
@@ -66,6 +66,16 @@ def make_release(root, rng):
         w = csv.DictWriter(f, ["simulation_id", "forcefield", "system", "shard"])
         w.writeheader()
         w.writerows(rows)
+
+
+def test_simulation_cfg_long_protocol():
+    """Systems over 24 amino acids (over all chains) ran the long protocol: their own configuration, same potential."""
+    short, long = "Ac-" + "A" * 24 + "-NH2", "Ac-" + "A" * 25 + "-NH2"
+    dimer = "Ac-" + "A" * 12 + "-NH2_Ac-" + "G" * 13 + "-NH2"
+    assert [simulation_cfg("gb99dms", s) for s in (short, long, dimer)] == ["gb99dms", "gb99dms_long", "gb99dms_long"]
+    assert simulation_cfg("ff14sbonlysc", long) == "ff14sbonlysc_long"
+    for ff in ("ff14sbonlysc", "gb99dms"):
+        assert f"{ff}_long" in SIMULATION_CFGS and ENERGY_CFGS[f"{ff}_long"] == ENERGY_CFGS[ff]
 
 
 def test_tilt_mask():

@@ -10,6 +10,8 @@ SIMULATION_CFGS = (
     "manypeptides",  # ManyPeptidesMD: OpenMM amber14-all.xml + implicit/obc1.xml, Langevin 310 K
     "ff14sbonlysc",  # ReplixDB, index.csv forcefield ff14sbonlysc
     "gb99dms",  # ReplixDB, index.csv forcefield gb99dms
+    "ff14sbonlysc_long",  # ReplixDB ff14sbonlysc, long protocol: systems over 24 residues, 2x the run, frames half as often
+    "gb99dms_long",  # ReplixDB gb99dms, long protocol
 )
 
 # Each configuration's potential as replix recreates it (md_dataloaders.energy): the replix force field and whether its
@@ -19,6 +21,8 @@ ENERGY_CFGS = {
     "manypeptides": ("ff14sb-obc1", False),
     "ff14sbonlysc": ("ff14sbonlysc", True),
     "gb99dms": ("gb99dms", True),
+    "ff14sbonlysc_long": ("ff14sbonlysc", True),  # the long protocol changes the trajectory, not the potential
+    "gb99dms_long": ("gb99dms", True),
 }
 COM_K = 1000.0  # kJ/mol/nm^2, replix build.add_com_restraint's default
 

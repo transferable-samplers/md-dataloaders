@@ -24,6 +24,10 @@ Which frames are samples (all recorded in ``build_params``, and in the build's n
 - ``--max-residues N``: only the systems of at most ``N`` amino acids over all their chains. The release's h5 shards
   are grouped by size, so only the ones needed are read.
 
+A simulation's configuration (``simulations.json``) is its ``index.csv`` forcefield, with ``_long`` for the long
+protocol (:func:`simulation_cfg`): systems of more than :data:`SHORT_PROTOCOL_MAX_RESIDUES` amino acids ran twice as
+long with frames saved half as often, so the same ``frame`` index is twice the simulated time.
+
 Per sample a shard holds ``simulation_id`` (int32, the ``index.csv`` id), ``replica`` (int16) and ``frame`` (int32):
 the sample is the h5 group's ``positions[replica, frame]`` exactly; and ``temperature`` (float32, K):
 ``temperatures[rung_at_frame[replica, frame]]``.
@@ -55,6 +59,12 @@ FIELDS = ("simulation_id", "replica", "frame", "temperature")
 SETS = ("small", "medium", "large")
 TILT_TAG = FIRST_FREE_TAG
 BUILD_PARAMS = ("set", "burn_in", "tilt", "seed", "forcefield", "max_residues")
+SHORT_PROTOCOL_MAX_RESIDUES = 24  # larger systems ran the long protocol (2x the run, frames half as often)
+
+
+def simulation_cfg(forcefield, system):
+    """The simulation configuration (a :data:`SIMULATION_CFGS` name) of ``system`` run with ``forcefield``."""
+    return f"{forcefield}_long" if num_residues(system) > SHORT_PROTOCOL_MAX_RESIDUES else forcefield
 
 
 def open_h5(root, path, revision, download_dir):
@@ -168,8 +178,8 @@ def plan(a):
     root, revision, rows = release_rows(a)
     if not rows:
         sys.exit("no simulations")
-    if unknown := sorted({r["forcefield"] for r in rows} - set(SIMULATION_CFGS)):
-        sys.exit(f"forcefields {unknown} are not in md_dataloaders.simulation_cfgs.SIMULATION_CFGS: append them")
+    if unknown := sorted({simulation_cfg(r["forcefield"], r["system"]) for r in rows} - set(SIMULATION_CFGS)):
+        sys.exit(f"configurations {unknown} are not in md_dataloaders.simulation_cfgs.SIMULATION_CFGS: append them")
     rows.sort(key=lambda r: int(r["simulation_id"]))
     groups = {}
     for r in rows:
@@ -219,7 +229,7 @@ def plan(a):
                 simulation_id=int(r["simulation_id"]),
                 h5_shard=path,
                 group=r["system"],
-                simulation_cfg=r["forcefield"],
+                simulation_cfg=simulation_cfg(r["forcefield"], r["system"]),
                 n_replicas=n_rep,
                 n_frames=n_frames,
                 n_atoms=n_atoms,
