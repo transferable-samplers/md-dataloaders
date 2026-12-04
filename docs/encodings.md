@@ -11,7 +11,9 @@ Found under `batch["atom"]["encodings"]`, each `(B, max_atoms)` int32.
 | Key | Description |
 |---|---|
 | `atom_type` | The PDB atom name, 1 to 86. Nothing is merged: `HB2` and `HB3` are two ids. |
-| `aa_pos` | The atom's residue in the system, 1-based. |
+| `residue_idx` | The atom's residue in the system, 1-based: the index into the residue level. |
+| `residue_idx_in_chain` | The atom's residue in its chain, 1-based. |
+| `atom_idx_in_chain` | The atom's place in its chain, 1-based. |
 
 ## Residue encodings
 
@@ -20,8 +22,9 @@ Found under `batch["residue"]["encodings"]`, each `(B, max_residues)`.
 | Key | Description |
 |---|---|
 | `aa_type` | The residue name, 1 to 63 (see below). |
-| `seq_len` | The system's residue count, on every residue. |
 | `chain_idx` | The residue's chain, 1-based. |
+| `global_num_residues` | The system's residue count, on every residue. |
+| `chain_num_residues` | The residue's chain's residue count. |
 
 Per-sample values such as the temperature are not encodings: they are in `batch["attributes"]` (see [Usage](usage.md#the-batch)).
 

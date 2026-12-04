@@ -252,10 +252,6 @@ def test_build(tmp_path):
         del h[system_name(0, 2)]["com_r0_nm"]
     assert "a dimer without com_r0_nm" in run("plan", tmp / "rel", "small", tmp / "work-bad-com", ok=False)
     with h5py.File(h5, "a") as h:
-        h[system_name(0, 2)]["com_r0_nm"] = np.float64(4.5)  # past ATTRIBUTE_RANGES.com_r0_max_nm
-    assert "exceed the source's constants" in run("plan", tmp / "rel", "small", tmp / "work-big-com", ok=False)
-    with h5py.File(h5, "a") as h:
-        del h[system_name(0, 2)]["com_r0_nm"]
         h[system_name(0, 2)]["com_r0_nm"] = r0
         h.attrs["format_version"] = 4
     assert "different releases" in run("plan", tmp / "rel", "small", tmp / "work-bad-versions", ok=False)

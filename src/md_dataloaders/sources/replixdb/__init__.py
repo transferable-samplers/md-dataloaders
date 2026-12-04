@@ -16,9 +16,10 @@ from md_dataloaders.sources.source import AttributeRanges, SetSizes
 
 FORCEFIELDS = ("ff14sbonlysc", "gb99dms")  # the release's index.csv forcefields
 ATTRIBUTE_RANGES = AttributeRanges(
-    temperature_k=(273.15, 1200.0),  # the ladders span 295 to 1000 K
+    temperature_k=(295.0, 1000.0),  # the ladders' span
     frame_max=249,  # 250 frames per replica, short and long protocol alike
-    com_r0_max_nm=4.0,  # small's largest is 3.09 nm
+    com_r0_max_nm=6.244,  # the largest over all three sets (small's is 3.09)
+    max_chains=2,
 )
 SET_SIZES = {"small": SetSizes(max_atoms=258, max_residues=10)}  # measured on replixdb-remd-small-burn0p1-tilt8-frames
 PROTOCOLS = ("short", "long")  # up to / over SHORT_PROTOCOL_MAX_RESIDUES (simulation_cfg)

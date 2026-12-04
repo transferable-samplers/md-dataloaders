@@ -101,10 +101,18 @@ def test_static_attributes_in_stored_order(name):
     leaves = {k: v for level in (atom, residue) for group in level.values() for k, v in group.items()}
     assert all(v.dtype == np.int32 for v in leaves.values())
     assert tuple(ATOM_NAMES[i - 1] for i in atom["encodings"]["atom_type"]) == t.atom_name
-    for key in ("aa_pos",):
-        assert np.array_equal(atom["encodings"][key], GOLDEN[f"{name}|{key}"])
-    for key in ("aa_type", "seq_len", "chain_idx"):
-        assert np.array_equal(residue["encodings"][key], GOLDEN[f"{name}|{key}"]), key
+    # the golden file keeps the torch reference's names: aa_pos is residue_idx, seq_len is global_num_residues
+    for key, golden in (("residue_idx", "aa_pos"),):
+        assert np.array_equal(atom["encodings"][key], GOLDEN[f"{name}|{golden}"])
+    for key, golden in (("aa_type", "aa_type"), ("global_num_residues", "seq_len"), ("chain_idx", "chain_idx")):
+        assert np.array_equal(residue["encodings"][key], GOLDEN[f"{name}|{golden}"]), key
+    first = np.searchsorted(t.residue_chain, t.residue_chain)  # each residue's chain's first residue
+    assert np.array_equal(atom["encodings"]["residue_idx_in_chain"], (t.atom_residue - first[t.atom_residue]) + 1)
+    assert np.array_equal(residue["encodings"]["chain_num_residues"], np.bincount(t.residue_chain)[t.residue_chain])
+    atom_chain = t.residue_chain[t.atom_residue]
+    assert np.array_equal(
+        atom["encodings"]["atom_idx_in_chain"], np.arange(t.num_atoms) - np.searchsorted(atom_chain, atom_chain) + 1
+    )
     assert set(atom["permutations"]) == set(ALL_KEYS)
     assert set(residue["permutations"]) == set(DIRECTION_KEYS)
     for key in ATOM_KEYS:
@@ -165,9 +173,13 @@ def test_shuffle_chains_presents_the_other_order(name):
     residue_gather = np.concatenate([np.arange(sizes[0], sizes.sum()), np.arange(sizes[0])])
     assert np.array_equal(b["residue"]["encodings"]["aa_type"], a["residue"]["encodings"]["aa_type"][residue_gather])
     assert b["residue"]["encodings"]["chain_idx"].tolist() == [1] * sizes[1] + [2] * sizes[0]
-    aa_of_atom = lambda s: s["residue"]["encodings"]["aa_type"][s["atom"]["encodings"]["aa_pos"] - 1]  # noqa: E731
+    aa_of_atom = lambda s: s["residue"]["encodings"]["aa_type"][s["atom"]["encodings"]["residue_idx"] - 1]  # noqa: E731
     assert np.array_equal(aa_of_atom(b), aa_of_atom(a)[gather])
-    assert np.array_equal(np.diff(b["atom"]["encodings"]["aa_pos"]) >= 0, np.ones(t.num_atoms - 1, bool))
+    assert np.array_equal(np.diff(b["atom"]["encodings"]["residue_idx"]) >= 0, np.ones(t.num_atoms - 1, bool))
+    # a residue keeps its place in its chain and its chain's length, whichever chain is presented first
+    assert np.array_equal(b["atom"]["encodings"]["residue_idx_in_chain"], a["atom"]["encodings"]["residue_idx_in_chain"][gather])
+    assert np.array_equal(b["atom"]["encodings"]["atom_idx_in_chain"], a["atom"]["encodings"]["atom_idx_in_chain"][gather])
+    assert b["residue"]["encodings"]["chain_num_residues"].tolist() == [sizes[1]] * sizes[1] + [sizes[0]] * sizes[0]
     # a permutation of the swapped sample visits the same atoms as the kept sample's with the directions exchanged,
     # chain by chain: the second stored chain first
     for key in ATOM_KEYS:

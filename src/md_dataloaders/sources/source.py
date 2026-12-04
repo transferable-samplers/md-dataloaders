@@ -61,16 +61,17 @@ class HeldOut:
 
 @dataclass(frozen=True)
 class AttributeRanges:
-    """Bounds of a source's per-sample attributes (``batch["attributes"]``), for a model normalising them: no build of
-    the source exceeds them (its build refuses a release that would), and a model may refuse values outside them.
+    """The extent of a source's per-sample attributes (``batch["attributes"]``) over all its sets, as released: for a
+    model to check its own embedding bounds against. Declared, not checked by the build.
 
     ``temperature_k``: ``(min, max)`` K. ``frame_max``: the largest ``frame``. ``com_r0_max_nm``: the largest dimer
-    restraint radius (0 for a monomer).
+    restraint radius (0 for a monomer). ``max_chains``: the most chains in a system.
     """
 
     temperature_k: tuple[float, float]
     frame_max: int
     com_r0_max_nm: float
+    max_chains: int
 
 
 @dataclass(frozen=True)
@@ -90,7 +91,7 @@ class Source:
     chains of the system named ``sequence``, in its PDB's chain order. ``pdb_paths(pdb_root, shards, simulations)``:
     per sequence of ``simulations`` (in order), the system's PDBs under the release at ``pdb_root`` (one per simulation
     configuration it was run with; downloaded if missing). ``held_out``: its held-out data, if any.
-    ``attribute_ranges``: the bounds of its attributes, if set. ``set_sizes``: per set (a build's ``set``), its largest
+    ``attribute_ranges``: the extent of its attributes, if set. ``set_sizes``: per set (a build's ``set``), its largest
     frame, for the sets measured.
     """
 
