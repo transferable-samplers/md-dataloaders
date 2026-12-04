@@ -60,6 +60,29 @@ class HeldOut:
 
 
 @dataclass(frozen=True)
+class AttributeRanges:
+    """Bounds of a source's per-sample attributes (``batch["attributes"]``), for a model normalising them: no build of
+    the source exceeds them (its build refuses a release that would), and a model may refuse values outside them.
+
+    ``temperature_k``: ``(min, max)`` K. ``frame_max``: the largest ``frame``. ``com_r0_max_nm``: the largest dimer
+    restraint radius (0 for a monomer).
+    """
+
+    temperature_k: tuple[float, float]
+    frame_max: int
+    com_r0_max_nm: float
+
+
+@dataclass(frozen=True)
+class SetSizes:
+    """The largest frame of a source's set, for padding: ``max_atoms`` and ``max_residues`` (amino acids over all
+    chains)."""
+
+    max_atoms: int
+    max_residues: int
+
+
+@dataclass(frozen=True)
 class Source:
     """One source of builds.
 
@@ -67,6 +90,8 @@ class Source:
     chains of the system named ``sequence``, in its PDB's chain order. ``pdb_paths(pdb_root, shards, simulations)``:
     per sequence of ``simulations`` (in order), the system's PDBs under the release at ``pdb_root`` (one per simulation
     configuration it was run with; downloaded if missing). ``held_out``: its held-out data, if any.
+    ``attribute_ranges``: the bounds of its attributes, if set. ``set_sizes``: per set (a build's ``set``), its largest
+    frame, for the sets measured.
     """
 
     name: str
@@ -74,3 +99,5 @@ class Source:
     chain_names: Callable[[str], list[str]]
     pdb_paths: Callable[[Path, RaggedArrayShards, "SimulationsMetadata"], list[list[Path]]]
     held_out: HeldOut | None = None
+    attribute_ranges: AttributeRanges | None = None
+    set_sizes: Mapping[str, SetSizes] = field(default_factory=dict)

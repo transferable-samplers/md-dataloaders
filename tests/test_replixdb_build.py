@@ -46,6 +46,15 @@ def cfg_of_row(simulation_id):
     return ("ff14sbonlysc", "gb99dms")[simulation_id % 2]
 
 
+SHARD_RESIDUE = "AC"  # a synthetic system's first residue names its h5 shard
+
+
+def system_name(sh, k):
+    """Synthetic system ``k`` of h5 shard ``sh``, a well-formed ReplixDB name (k = 2: a dimer)."""
+    first = SHARD_RESIDUE[sh]
+    return f"H-{first}-OH_H-W-OH" if k == 2 else f"H-{first}{'DE'[k]}-OH"
+
+
 def make_release(root, rng):
     rows, sid = [], 0
     for sh in range(2):
@@ -55,7 +64,7 @@ def make_release(root, rng):
             h.attrs.update(format_version=5, simulation_version=1, stats_version=1, layout="test")
             for k in range(3):
                 n_atoms, n_rep, n_frames = int(rng.integers(20, 120)), 4, 5
-                g = h.create_group(f"A{sh}-{k}_B" if k == 2 else f"sys{sh}-{k}")  # k = 2: a dimer
+                g = h.create_group(system_name(sh, k))
                 if k == 2:
                     g["com_r0_nm"] = np.float64(2.5 + sh / 10)
                 g["positions"] = rng.normal(size=(n_rep, n_frames, n_atoms, 3)).astype(np.float32)
@@ -183,7 +192,8 @@ def test_build(tmp_path):
     systems = {s["simulation_id"]: s["group"] for s in p["simulations"]}
     assert all(meta.sequences[meta.seq_index(sid)] == systems[sid] for sid, _, _ in seen)
     radii = {sid: None if np.isnan(meta.com_r0[sid]) else float(meta.com_r0[sid]) for sid in systems}
-    assert radii == {sid: (2.5 + int(sys_[1]) / 10 if "_" in sys_ else None) for sid, sys_ in systems.items()}, radii
+    expected = {sid: 2.5 + SHARD_RESIDUE.index(sys_[2]) / 10 if "_" in sys_ else None for sid, sys_ in systems.items()}
+    assert radii == expected, radii
     assert meta.record == {"release_versions": {"format_version": 5, "simulation_version": 1, "stats_version": 1}}
     cfgs = {sid: SIMULATION_CFGS[meta.sim_to_cfg[sid]] for sid in systems}
     assert cfgs == {sid: f"replixdb-{cfg_of_row(sid)}-short" for sid in systems}
@@ -229,20 +239,24 @@ def test_build(tmp_path):
         ("rung_at_frame", lambda x: np.where(x == 0, -1, x), "rung_at_frame"),
     ]:
         with h5py.File(h5, "a") as h:
-            good = h["sys0-0"][field][:]
-            del h["sys0-0"][field]
-            h["sys0-0"][field] = bad(good)
+            good = h[system_name(0, 0)][field][:]
+            del h[system_name(0, 0)][field]
+            h[system_name(0, 0)][field] = bad(good)
         assert msg in run("plan", tmp / "rel", "small", tmp / f"work-bad-{field}", ok=False), field
         with h5py.File(h5, "a") as h:
-            del h["sys0-0"][field]
-            h["sys0-0"][field] = good
+            del h[system_name(0, 0)][field]
+            h[system_name(0, 0)][field] = good
     print("plan refuses float64 positions and out-of-range rungs")
     with h5py.File(h5, "a") as h:
-        r0 = h["A0-2_B"]["com_r0_nm"][()]
-        del h["A0-2_B"]["com_r0_nm"]
+        r0 = h[system_name(0, 2)]["com_r0_nm"][()]
+        del h[system_name(0, 2)]["com_r0_nm"]
     assert "a dimer without com_r0_nm" in run("plan", tmp / "rel", "small", tmp / "work-bad-com", ok=False)
     with h5py.File(h5, "a") as h:
-        h["A0-2_B"]["com_r0_nm"] = r0
+        h[system_name(0, 2)]["com_r0_nm"] = np.float64(4.5)  # past ATTRIBUTE_RANGES.com_r0_max_nm
+    assert "exceed the source's constants" in run("plan", tmp / "rel", "small", tmp / "work-big-com", ok=False)
+    with h5py.File(h5, "a") as h:
+        del h[system_name(0, 2)]["com_r0_nm"]
+        h[system_name(0, 2)]["com_r0_nm"] = r0
         h.attrs["format_version"] = 4
     assert "different releases" in run("plan", tmp / "rel", "small", tmp / "work-bad-versions", ok=False)
     with h5py.File(h5, "a") as h:

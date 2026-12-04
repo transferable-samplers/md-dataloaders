@@ -51,7 +51,14 @@ import numpy as np
 from md_dataloaders.simulation_cfgs import SIMULATION_CFGS
 from md_dataloaders.sources import packing
 from md_dataloaders.sources.packing import FIRST_FREE_TAG, SEED, Packing
-from md_dataloaders.sources.replixdb import CHAIN_SEPARATOR, dataset_name, num_residues, simulation_cfg
+from md_dataloaders.sources.replixdb import (
+    ATTRIBUTE_RANGES,
+    CHAIN_SEPARATOR,
+    SET_SIZES,
+    dataset_name,
+    num_residues,
+    simulation_cfg,
+)
 
 HUB_ROOT = "hf://datasets/transferable-samplers/ReplixDB"
 META = np.dtype(
@@ -206,6 +213,16 @@ def plan(a):
                 )
             )
         n_rep, n_frames, n_atoms, _ = shape
+        ranges, sizes = ATTRIBUTE_RANGES, SET_SIZES.get(a.set)
+        if (
+            n_frames - 1 > ranges.frame_max
+            or (com_r0 is not None and com_r0 > ranges.com_r0_max_nm)
+            or (sizes is not None and (n_atoms > sizes.max_atoms or num_residues(r["system"]) > sizes.max_residues))
+        ):
+            sys.exit(
+                f"{path}:{r['system']}: {n_frames} frames, com_r0_nm {com_r0}, {n_atoms} atoms exceed the source's "
+                f"constants (md_dataloaders.sources.replixdb: {ranges}, {a.set}: {sizes}): raise them"
+            )
         if n_rep == 0 or n_frames == 0:  # also: rung.min() below would raise on an empty array
             sys.exit(f"{path}:{r['system']}: positions {shape} have no frames")
         if dtype != "float32":  # scatter writes the raw bytes, pack reads them as float32

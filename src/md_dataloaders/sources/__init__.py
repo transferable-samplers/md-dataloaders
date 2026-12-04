@@ -14,12 +14,17 @@ from md_dataloaders.format.ragged_array import RaggedArrayShards
 from md_dataloaders.sources.manypeptides import load_manypeptides_dataset
 from md_dataloaders.sources.manypeptides import pdbs as manypeptides_pdbs
 from md_dataloaders.sources.manypeptides.evaluation import HELD_OUT as MANYPEPTIDES_HELD_OUT
+from md_dataloaders.sources.replixdb import ATTRIBUTE_RANGES as REPLIXDB_ATTRIBUTE_RANGES
+from md_dataloaders.sources.replixdb import SET_SIZES as REPLIXDB_SET_SIZES
 from md_dataloaders.sources.replixdb import load_replixdb_dataset
 from md_dataloaders.sources.replixdb import pdbs as replixdb_pdbs
 from md_dataloaders.sources.simulations import SimulationsMetadata
-from md_dataloaders.sources.source import HeldOut, HeldOutSystem, Source, Tica
+from md_dataloaders.sources.source import AttributeRanges, HeldOut, HeldOutSystem, SetSizes, Source, Tica
 
-__all__ = ["SOURCES", "HeldOut", "HeldOutSystem", "Source", "Tica", "chain_pdbs", "get_source", "load_topology"]
+__all__ = [
+    "SOURCES", "AttributeRanges", "HeldOut", "HeldOutSystem", "SetSizes", "Source", "Tica", "chain_pdbs", "get_source",
+    "load_topology",
+]  # fmt: skip
 
 SOURCES: dict[str, Source] = {
     source.name: source
@@ -31,7 +36,14 @@ SOURCES: dict[str, Source] = {
             manypeptides_pdbs.manypeptides_pdb_paths,
             MANYPEPTIDES_HELD_OUT,
         ),
-        Source("replixdb", load_replixdb_dataset, replixdb_pdbs.chain_names, replixdb_pdbs.replixdb_pdb_paths),
+        Source(
+            "replixdb",
+            load_replixdb_dataset,
+            replixdb_pdbs.chain_names,
+            replixdb_pdbs.replixdb_pdb_paths,
+            attribute_ranges=REPLIXDB_ATTRIBUTE_RANGES,
+            set_sizes=REPLIXDB_SET_SIZES,
+        ),
     )
 }
 

@@ -71,6 +71,8 @@ A batch is a nested dict of numpy arrays, every leaf with the sample as its lead
 | `noise_scale` | float32 | Only with `atom_noise_max_nm`: the scale of the coordinate noise in nm. |
 | `box_fallback` | bool | Only with `box_constraint`: True on a frame that fit no rotation into the box (see below). |
 
+A source's bounds on them, for normalising them in a model, are its `AttributeRanges` (`SOURCES[name].attribute_ranges`: `temperature_k`, `frame_max`, `com_r0_max_nm`), and its sets' largest frames its `SetSizes` (`SOURCES[name].set_sizes[set]`: `max_atoms`, `max_residues`, for padding). `simulation_cfg_idx` is below `len(SIMULATION_CFGS)` and `num_chains` at most `md_dataloaders.permutations.by_residue.MAX_CHAINS` in every source.
+
 The following are optional, each enabled by a `transform` setting and documented on its own page:
 
 | Key | Setting | Description |

@@ -12,8 +12,15 @@ from pathlib import Path
 from typing import Any
 
 from md_dataloaders.format.ragged_array import RaggedArrayShards, load_ragged_array_shards
+from md_dataloaders.sources.source import AttributeRanges, SetSizes
 
 FORCEFIELDS = ("ff14sbonlysc", "gb99dms")  # the release's index.csv forcefields
+ATTRIBUTE_RANGES = AttributeRanges(
+    temperature_k=(273.15, 1200.0),  # the ladders span 295 to 1000 K
+    frame_max=249,  # 250 frames per replica, short and long protocol alike
+    com_r0_max_nm=4.0,  # small's largest is 3.09 nm
+)
+SET_SIZES = {"small": SetSizes(max_atoms=258, max_residues=10)}  # measured on replixdb-remd-small-burn0p1-tilt8-frames
 PROTOCOLS = ("short", "long")  # up to / over SHORT_PROTOCOL_MAX_RESIDUES (simulation_cfg)
 SHORT_PROTOCOL_MAX_RESIDUES = 24  # larger systems ran the long protocol (2x the run, frames half as often)
 CHAIN_SEPARATOR = "_"  # a system's name joins its chains' (``Ac-AAAKH-NH2_Ac-CDPDP-NHMe``), in the PDB's chain order
