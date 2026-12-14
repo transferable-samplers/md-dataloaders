@@ -168,3 +168,5 @@ def test_without_enrich(shards):
 def test_enrich_requires_its_fields(shards):
     with pytest.raises(ValueError, match="simulation_id"):
         _spec(shards, fields=("frame",))
+    with pytest.raises(ValueError, match="frame"):
+        _spec(shards, fields=("simulation_id", "temperature"))

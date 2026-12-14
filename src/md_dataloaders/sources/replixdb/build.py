@@ -15,7 +15,8 @@ Which frames are samples (all recorded in ``build_params``, and in the build's n
 
 - ``--burn-in F`` (default 0.1): the first ``floor(F * n_frames)`` frames of every replica are dropped.
 - ``--tilt RHO`` (default 8; 1 keeps every frame): the coldest rung keeps every frame and rung ``k`` of a
-  simulation's ``K``-rung ladder keeps the fraction ``p_k = RHO^(-k / (K - 1))``, so the hottest keeps ``1 / RHO``. On
+  simulation's ``K``-rung ladder keeps the fraction ``p_k = RHO^(-k / (K - 1))``, so the hottest keeps ``1 / RHO``.
+  ``inf`` keeps the coldest rung only: no sample above the target temperature. On
   the (geometric) ladders this is ``w(T) = (T_min / T)^alpha`` with ``alpha = ln RHO / ln(T_max / T_min)``. Thinned in
   time, not at random: a rung's frames (after burn-in; whichever replica held the rung at each frame) in time order
   ``j`` are kept where ``floor(j p_k + u) > floor((j - 1) p_k + u)``, with phase ``u ~ U[0, 1)`` from
@@ -23,6 +24,11 @@ Which frames are samples (all recorded in ``build_params``, and in the build's n
 - ``--forcefield FF`` (repeatable): only the simulations of these force fields.
 - ``--max-residues N``: only the systems of at most ``N`` amino acids over all their chains. The release's h5 shards
   are grouped by size, so only the ones needed are read.
+
+A simulation's configuration (``simulations.json``) is ``replixdb-<index.csv forcefield>-<protocol>``
+(:func:`md_dataloaders.sources.replixdb.simulation_cfg`): systems of more than 24 amino acids ran the ``long``
+protocol, twice as long with frames saved half as often, so the same ``frame`` index is twice the simulated time;
+the others the ``short`` one.
 
 Per sample a shard holds ``simulation_id`` (int32, the ``index.csv`` id), ``replica`` (int16) and ``frame`` (int32):
 the sample is the h5 group's ``positions[replica, frame]`` exactly; and ``temperature`` (float32, K):
@@ -45,7 +51,13 @@ import numpy as np
 from md_dataloaders.simulation_cfgs import SIMULATION_CFGS
 from md_dataloaders.sources import packing
 from md_dataloaders.sources.packing import FIRST_FREE_TAG, SEED, Packing
-from md_dataloaders.sources.replixdb import CHAIN_SEPARATOR, dataset_name, num_residues
+from md_dataloaders.sources.replixdb import (
+    CHAIN_SEPARATOR,
+    SET_SIZES,
+    dataset_name,
+    num_residues,
+    simulation_cfg,
+)
 
 HUB_ROOT = "hf://datasets/transferable-samplers/ReplixDB"
 META = np.dtype(
@@ -168,8 +180,8 @@ def plan(a):
     root, revision, rows = release_rows(a)
     if not rows:
         sys.exit("no simulations")
-    if unknown := sorted({r["forcefield"] for r in rows} - set(SIMULATION_CFGS)):
-        sys.exit(f"forcefields {unknown} are not in md_dataloaders.simulation_cfgs.SIMULATION_CFGS: append them")
+    if unknown := sorted({simulation_cfg(r["forcefield"], r["system"]) for r in rows} - set(SIMULATION_CFGS)):
+        sys.exit(f"configurations {unknown} are not in md_dataloaders.simulation_cfgs.SIMULATION_CFGS: append them")
     rows.sort(key=lambda r: int(r["simulation_id"]))
     groups = {}
     for r in rows:
@@ -200,6 +212,12 @@ def plan(a):
                 )
             )
         n_rep, n_frames, n_atoms, _ = shape
+        sizes = SET_SIZES.get(a.set)
+        if sizes is not None and (n_atoms > sizes.max_atoms or num_residues(r["system"]) > sizes.max_residues):
+            sys.exit(
+                f"{path}:{r['system']}: {n_atoms} atoms, {num_residues(r['system'])} residues exceed the set's "
+                f"sizes (md_dataloaders.sources.replixdb.SET_SIZES, {a.set}: {sizes}): raise them"
+            )
         if n_rep == 0 or n_frames == 0:  # also: rung.min() below would raise on an empty array
             sys.exit(f"{path}:{r['system']}: positions {shape} have no frames")
         if dtype != "float32":  # scatter writes the raw bytes, pack reads them as float32
@@ -219,7 +237,7 @@ def plan(a):
                 simulation_id=int(r["simulation_id"]),
                 h5_shard=path,
                 group=r["system"],
-                simulation_cfg=r["forcefield"],
+                simulation_cfg=simulation_cfg(r["forcefield"], r["system"]),
                 n_replicas=n_rep,
                 n_frames=n_frames,
                 n_atoms=n_atoms,
@@ -315,7 +333,7 @@ def add_plan_args(q: argparse.ArgumentParser) -> None:
         default=8.0,
         metavar="RHO",
         help="temperature tilt: rung k of K keeps RHO^(-k/(K-1)) of its frames, evenly spaced in time "
-        "with a random phase (coldest all, hottest 1/RHO; 1: every frame); default 8",
+        "with a random phase (coldest all, hottest 1/RHO; 1: every frame; inf: the coldest rung only); default 8",
     )
     q.add_argument("--forcefield", action="append", help="only this force field (repeatable; default all)")
     q.add_argument(

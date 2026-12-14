@@ -30,7 +30,7 @@ A ReplixDB build is named by what it holds, e.g. `replixdb-remd-small-burn0p1-ti
 
 - `SET` — `small`, `medium` or `large`.
 - `BURN_IN` (default 0.1) — the fraction of every replica's frames dropped from its start.
-- `TILT` (default 8) — subsamples the hotter rungs of the temperature ladder. The coldest rung keeps every frame and the hottest keeps `1/TILT` of its frames; `TILT=1` keeps every frame.
+- `TILT` (default 8) — subsamples the hotter rungs of the temperature ladder. The coldest rung keeps every frame and the hottest keeps `1/TILT` of its frames; `TILT=1` keeps every frame; `TILT=inf` keeps only the coldest rung, no sample above the target temperature (`...-tiltinf-frames`).
 - `FORCEFIELD` (default both) — only the simulations of one force field (`ff14sbonlysc` or `gb99dms`). Named in the build: `...-tilt8-gb99dms-frames`.
 - `MAX_RESIDUES` (default all) — only the systems of at most this many amino acids, over all their chains. Named in the build: `...-tilt8-max2res-frames`. Only the release files it needs are downloaded.
 

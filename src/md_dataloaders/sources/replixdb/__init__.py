@@ -12,8 +12,18 @@ from pathlib import Path
 from typing import Any
 
 from md_dataloaders.format.ragged_array import RaggedArrayShards, load_ragged_array_shards
-from md_dataloaders.simulation_cfgs import SIMULATION_CFGS
+from md_dataloaders.sources.source import AttributeRanges, SetSizes
 
+FORCEFIELDS = ("ff14sbonlysc", "gb99dms")  # the release's index.csv forcefields
+ATTRIBUTE_RANGES = AttributeRanges(
+    temperature_k=(295.0, 1000.0),  # the ladders' span
+    frame_max=249,  # 250 frames per replica, short and long protocol alike
+    com_r0_max_nm=6.134,  # the theoretical maximum over all sets (small's largest is 3.09)
+    max_chains=2,
+)
+SET_SIZES = {"small": SetSizes(max_atoms=258, max_residues=10)}  # measured on replixdb-remd-small-burn0p1-tilt8-frames
+PROTOCOLS = ("short", "long")  # up to / over SHORT_PROTOCOL_MAX_RESIDUES (simulation_cfg)
+SHORT_PROTOCOL_MAX_RESIDUES = 24  # larger systems ran the long protocol (2x the run, frames half as often)
 CHAIN_SEPARATOR = "_"  # a system's name joins its chains' (``Ac-AAAKH-NH2_Ac-CDPDP-NHMe``), in the PDB's chain order
 _PREFIX, _SUFFIX = "replixdb-remd-", "-frames"
 _MAX, _RES = "max", "res"  # the residue filter's token: max<N>res
@@ -21,6 +31,26 @@ _FORM = (
     "replixdb-remd-<set>-burn<B>-tilt<T>[-<forcefield>...][-max<N>res]-frames "
     "(e.g. replixdb-remd-small-burn0p1-tilt8-frames)"
 )
+
+
+def simulation_cfg(forcefield: str, system: str) -> str:
+    """The simulation configuration (an ``md_dataloaders.simulation_cfgs.SIMULATION_CFGS`` name) of ``system`` run
+    with ``forcefield``: ``replixdb-<forcefield>-<protocol>``, the protocol ``long`` for a system of more than
+    :data:`SHORT_PROTOCOL_MAX_RESIDUES` amino acids, else ``short``."""
+    protocol = "long" if num_residues(system) > SHORT_PROTOCOL_MAX_RESIDUES else "short"
+    return f"replixdb-{forcefield}-{protocol}"
+
+
+def cfg_forcefield(simulation_cfg: str) -> str:
+    """The ``index.csv`` forcefield of a ReplixDB simulation configuration ``replixdb-<forcefield>-<protocol>``.
+
+    Raises:
+        ValueError: ``simulation_cfg`` is not of that form.
+    """
+    parts = simulation_cfg.split("-")
+    if len(parts) != 3 or parts[0] != "replixdb" or parts[1] not in FORCEFIELDS or parts[2] not in PROTOCOLS:
+        raise ValueError(f"{simulation_cfg!r} is not replixdb-<{'|'.join(FORCEFIELDS)}>-<{'|'.join(PROTOCOLS)}>")
+    return parts[1]
 
 
 def num_residues(sequence: str) -> int:
@@ -62,7 +92,8 @@ def dataset_name(params: dict[str, Any]) -> str:
     ``set``, ``burn_in`` and ``tilt`` always; ``forcefield`` (the force fields kept, None: all) and ``max_residues``
     (the largest system kept, None: all) when the build is filtered. The name is
     ``replixdb-remd-<set>-burn<burn_in>-tilt<tilt>[-<forcefield>...][-max<N>res]-frames``, numbers as ``%g`` with ``p``
-    for the decimal point (``burn0p1``). The build script names its output with this.
+    for the decimal point (``burn0p1``); an infinite tilt (the coldest rung only) is ``tiltinf``. The build script
+    names its output with this.
 
     Raises:
         ValueError: A value does not survive the name (it could not be checked against the build exactly).
@@ -105,14 +136,15 @@ def parse_dataset_name(name: str) -> dict[str, Any]:
             raise bad
         body, max_residues = rest, int(count)
     forcefields: list[str] = []
-    while body.rpartition("-")[2] in SIMULATION_CFGS:
+    while body.rpartition("-")[2] in FORCEFIELDS:
         body, _, last = body.rpartition("-")
         forcefields.insert(0, last)
     if forcefields != sorted(set(forcefields)):
         raise bad
     set_, _, rest = body.partition("-")  # rest: burn<B>-tilt<T>
     burn, _, tilt_tag = rest.rpartition("-tilt")
-    burn_in, tilt = _untag(burn.removeprefix("burn")), _untag(tilt_tag)
+    burn_in = _untag(burn.removeprefix("burn"))
+    tilt = float("inf") if tilt_tag == "inf" else _untag(tilt_tag)  # tiltinf: the coldest rung only
     if not (set_.isascii() and set_.isalpha() and set_.islower()) or not burn.startswith("burn"):
         raise bad
     if burn_in is None or tilt is None:

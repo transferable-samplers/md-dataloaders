@@ -61,10 +61,11 @@ class ShuffleChains:
 class ComposeEncodings:
     """The system's unpadded encodings, from its chains'.
 
-    ``atom.encodings``: ``atom_type`` (:data:`md_dataloaders.encodings.vocab.ATOM_TYPE`) and ``aa_pos`` (the atom's
-    residue in the system, 1-based). ``residue.encodings``: ``aa_type``
-    (:func:`md_dataloaders.encodings.names.aa_type_of`), ``seq_len`` (the system's residue count, on every
-    residue), ``chain_idx`` (the residue's chain as presented, 1-based). Reads the cache types ``atom_type``,
+    ``atom.encodings``: ``atom_type`` (:data:`md_dataloaders.encodings.vocab.ATOM_TYPE`), ``residue_idx`` (the atom's
+    residue in the system, 1-based: indexes the residue level), ``residue_idx_in_chain`` (the atom's residue in its
+    chain, 1-based) and ``atom_idx_in_chain`` (the atom's place in its chain, 1-based). ``residue.encodings``: ``aa_type`` (:func:`md_dataloaders.encodings.names.aa_type_of`),
+    ``chain_idx`` (the residue's chain as presented, 1-based), ``global_num_residues`` (the system's residue count, on
+    every residue) and ``chain_num_residues`` (its chain's residue count). Reads the cache types ``atom_type``,
     ``atom_residue`` and ``residue_type``.
     """
 
@@ -77,22 +78,34 @@ class ComposeEncodings:
         """Transform ``sample`` (``rng``: the sample's generator)."""
         topology, rows = _chains(self.topologies, sample)
         atom_offsets, residue_offsets, arrays = topology.atom_offsets, topology.residue_offsets, topology.arrays
-        atom_type, aa_pos, aa_type, chain_idx, first_residue = [], [], [], [], 0
+        atom_type, residue_idx, residue_idx_in_chain, atom_idx_in_chain = [], [], [], []
+        aa_type, chain_idx, chain_num_residues = [], [], []
+        first_residue = 0
         for position, row in enumerate(rows):
             atoms = slice(int(atom_offsets[row]), int(atom_offsets[row + 1]))
             residues = slice(int(residue_offsets[row]), int(residue_offsets[row + 1]))
             num_residues = residues.stop - residues.start
             atom_type.append(arrays["atom_type"]["values"][atoms])
-            aa_pos.append(arrays["atom_residue"]["values"][atoms].astype(np.int32) + np.int32(first_residue + 1))
+            in_chain = arrays["atom_residue"]["values"][atoms].astype(np.int32) + np.int32(1)
+            residue_idx_in_chain.append(in_chain)
+            residue_idx.append(in_chain + np.int32(first_residue))
+            atom_idx_in_chain.append(np.arange(1, atoms.stop - atoms.start + 1, dtype=np.int32))
             aa_type.append(arrays["residue_type"]["values"][residues])
             chain_idx.append(np.full(num_residues, position + 1, np.int32))
+            chain_num_residues.append(np.full(num_residues, num_residues, np.int32))
             first_residue += num_residues
         encodings = {
-            "atom": {"atom_type": np.concatenate(atom_type).astype(np.int32), "aa_pos": np.concatenate(aa_pos)},
+            "atom": {
+                "atom_type": np.concatenate(atom_type).astype(np.int32),
+                "residue_idx": np.concatenate(residue_idx),
+                "residue_idx_in_chain": np.concatenate(residue_idx_in_chain),
+                "atom_idx_in_chain": np.concatenate(atom_idx_in_chain),
+            },
             "residue": {
                 "aa_type": np.concatenate(aa_type).astype(np.int32),
-                "seq_len": np.full(first_residue, first_residue, np.int32),
                 "chain_idx": np.concatenate(chain_idx),
+                "global_num_residues": np.full(first_residue, first_residue, np.int32),
+                "chain_num_residues": np.concatenate(chain_num_residues),
             },
         }
         return merge(sample, encodings, "encodings")

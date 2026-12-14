@@ -119,6 +119,7 @@ def test_build(release, tmp_path):
         assert (float(attributes["com_r0_nm"]), int(attributes["num_chains"])) == (0.0, 1)  # monomers
         sim = p["simulations"][int(s["simulation_id"])]
         assert s["sequence"] == sim["sequence"]
+        assert (attributes["frame"].dtype, int(attributes["frame"])) == (np.int32, int(s["frame"]))
         with np.load(release / sim["path"]) as z:
             assert np.array_equal(s["x"], z["positions"][int(s["frame"])])
     assert "unchanged" in run(*plan)

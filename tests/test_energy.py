@@ -21,11 +21,12 @@ from md_dataloaders.topology.read import read_topology  # noqa: E402
 from md_dataloaders.train_stream import make_train_stream, simulated_systems  # noqa: E402
 from md_dataloaders.transforms.compose import CHAIN_SWAP  # noqa: E402
 from md_dataloaders.transforms.static import EnergyTables  # noqa: E402
+from md_dataloaders.sources.replixdb import FORCEFIELDS  # noqa: E402
 
 FIXTURES = Path(__file__).parent / "fixtures" / "pdbs"
 MP_PDBS, RX_PDBS = sorted((FIXTURES / "manypeptides").glob("*.pdb")), sorted((FIXTURES / "replixdb").glob("*.pdb"))
 REPLIXDB = "replixdb-remd-small-burn0p1-tilt4-frames"
-REPLIXDB_CFGS = ("ff14sbonlysc", "gb99dms")
+REPLIXDB_CFGS = ("replixdb-ff14sbonlysc-short", "replixdb-gb99dms-short")
 STD = 0.5
 TRANSFORM = {
     "return_permutations": False,
@@ -58,10 +59,10 @@ def make_stream(tmp_path, builds=("replixdb",), **transform):
             build_params={"set": "small", "burn_in": 0.1, "tilt": 4.0, "seed": 42, "forcefield": None},
             com_r0_dimers_only=True, cfgs=REPLIXDB_CFGS,
         )  # fmt: skip
-        for cfg in SIMULATION_CFGS:
-            (tmp_path / "rx" / "pdbs" / "small" / cfg).mkdir(parents=True)
+        for ff in FORCEFIELDS:
+            (tmp_path / "rx" / "pdbs" / "small" / ff).mkdir(parents=True)
             for pdb in RX_PDBS:
-                shutil.copy(pdb, tmp_path / "rx" / "pdbs" / "small" / cfg)
+                shutil.copy(pdb, tmp_path / "rx" / "pdbs" / "small" / ff)
         datasets[REPLIXDB] = {
             "source": "replixdb", "root": root, "pdb_root": tmp_path / "rx", "batch_size": 8, "num_streams": 4,
         }  # fmt: skip
@@ -168,12 +169,12 @@ def test_the_parameters_are_a_cache_type_read_back_without_the_pdbs(stream):
     k = 0
     topology, spec = stream.topologies[k], stream.mix.sources[k]
     cache_dir = Path(spec.shards.paths[0]).parent / CACHE_DIR
-    assert (cache_dir / f"{energy_type('gb99dms').name}.npz").is_file()
+    assert (cache_dir / f"{energy_type('replixdb-gb99dms-short').name}.npz").is_file()
 
     def no_pdbs():
         raise AssertionError("the cache should be read, not refilled")
 
-    params = load_energy_params(cache_dir, topology.build_id, topology.chains, "gb99dms", no_pdbs)
+    params = load_energy_params(cache_dir, topology.build_id, topology.chains, "replixdb-gb99dms-short", no_pdbs)
     assert len(params.num_atoms) == len(topology.chains)
 
 

@@ -161,18 +161,20 @@ def test_simulations_json(ragged_dir):
     assert [SIMULATION_CFGS[c] for c in meta.sim_to_cfg] == [cfg_of(b) for b in range(NUM_SHARDS)]
     with pytest.raises(KeyError):
         meta.seq_index(NUM_SHARDS)
-    sample = meta({"simulation_id": np.int32(3), "temperature": np.float32(303)})
+    sample = meta({"simulation_id": np.int32(3), "temperature": np.float32(303), "frame": np.int32(7)})
     assert sample["sequence"] == meta.sequences[sample["seq_idx"]]
     attributes = sample["attributes"]
     assert {k: v.dtype for k, v in attributes.items()} == {
         "temperature": np.float32,
+        "frame": np.int32,
         "simulation_cfg_idx": np.int16,
         "com_r0_nm": np.float32,
         "num_chains": np.int32,
     }
     assert (float(attributes["temperature"]), float(attributes["com_r0_nm"])) == (303.0, np.float32(com_r0_of(3)))
     assert int(attributes["num_chains"]) == len(sample["sequence"].split("_"))
-    monomer = meta({"simulation_id": np.int32(2), "temperature": np.float32(302)})["attributes"]
+    assert int(attributes["frame"]) == 7
+    monomer = meta({"simulation_id": np.int32(2), "temperature": np.float32(302), "frame": np.int32(0)})["attributes"]
     assert float(monomer["com_r0_nm"]) == 0.0  # no restraint
     path = ragged_dir / "simulations.json"
     good = json.loads(path.read_text())
@@ -209,6 +211,7 @@ def test_fingerprints(ragged_dir, tmp_path):
         ("replixdb-remd-small-burn0p1-tilt8-frames", {"set": "small", "burn_in": 0.1, "tilt": 8.0}),
         ("replixdb-remd-large-burn0-tilt1-frames", {"set": "large", "burn_in": 0.0, "tilt": 1.0}),
         ("replixdb-remd-medium-burn0p25-tilt2p5-frames", {"set": "medium", "burn_in": 0.25, "tilt": 2.5}),
+        ("replixdb-remd-small-burn0-tiltinf-frames", {"set": "small", "burn_in": 0.0, "tilt": float("inf")}),
         ("replixdb-remd-small-burn1e-05-tilt1e+06-frames", {"set": "small", "burn_in": 1e-5, "tilt": 1e6}),
         (
             "replixdb-remd-small-burn0p1-tilt8-max2res-frames",

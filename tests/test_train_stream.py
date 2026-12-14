@@ -10,6 +10,7 @@ import pytest
 from md_dataloaders import train_stream
 from md_dataloaders.simulation_cfgs import SIMULATION_CFGS
 from md_dataloaders.sources.manypeptides import DATASET_NAME
+from md_dataloaders.sources.replixdb import FORCEFIELDS
 from md_dataloaders.testing import write_ragged_array_dir
 from md_dataloaders.topology.read import read_topology
 from md_dataloaders.train_stream import make_train_stream
@@ -20,6 +21,7 @@ MP_PDBS, RX_PDBS = sorted((FIXTURES / "manypeptides").glob("*.pdb")), sorted((FI
 MP_ATOMS = {f"H-{p.stem}-OH": read_topology(p).num_atoms for p in MP_PDBS}
 RX_ATOMS = {p.stem: read_topology(p).num_atoms for p in RX_PDBS}
 REPLIXDB = "replixdb-remd-small-burn0p1-tilt4-frames"
+RX_CFGS = tuple(c for c in SIMULATION_CFGS if c.startswith("replixdb-"))  # a ReplixDB build holds only its own
 KEYS = ("n2c.n2c_residue-by-residue_standard",)
 TRANSFORM = {
     "return_permutations": KEYS,
@@ -47,15 +49,16 @@ def datasets(tmp_path):
         seed=1,
         sequences=list(RX_ATOMS),
         atom_counts=RX_ATOMS,
+        cfgs=RX_CFGS,
         build_params={"set": "small", "burn_in": 0.1, "tilt": 4.0, "seed": 42, "forcefield": None},
     )
     (tmp_path / "mp" / "pdbs" / "train").mkdir(parents=True)
     for pdb in MP_PDBS:
         shutil.copy(pdb, tmp_path / "mp" / "pdbs" / "train")
-    for cfg in SIMULATION_CFGS:  # the toy build cycles its simulations through every configuration
-        (tmp_path / "rx" / "pdbs" / "small" / cfg).mkdir(parents=True)
+    for ff in FORCEFIELDS:  # the toy build cycles its simulations through every ReplixDB configuration
+        (tmp_path / "rx" / "pdbs" / "small" / ff).mkdir(parents=True)
         for pdb in RX_PDBS:
-            shutil.copy(pdb, tmp_path / "rx" / "pdbs" / "small" / cfg)
+            shutil.copy(pdb, tmp_path / "rx" / "pdbs" / "small" / ff)
     root = tmp_path / "builds"
     return {
         DATASET_NAME: {"source": "manypeptides", "root": root, "pdb_root": tmp_path / "mp", "batch_size": 4,
