@@ -36,4 +36,16 @@ A ReplixDB build is named by what it holds, e.g. `replixdb-remd-small-burn0p1-ti
 
 The loader parses the name back and checks it against the shards, so a subset can never load under the full dataset's name.
 
+A build stops on a system larger than its set's declared sizes (`md_dataloaders.sources.replixdb.SET_SIZES`: for `small`, 258 atoms and 10 amino acids; the other sets declare none yet). If a release grows past them, raise them there.
+
+### Builds from before the configurations were renamed
+
+A build records each simulation's configuration by name (see [Usage](usage.md#the-batch)). Builds made before these were named `replixdb-<forcefield>-<protocol>` store the bare force field (`gb99dms`), which loading refuses. The frames are unchanged, so such a build does not need rebuilding, only relabelling in place:
+
+```bash
+python -m md_dataloaders.sources.replixdb.relabel $MD_DATALOADERS_ROOT/builds/replixdb-remd-small-burn0p1-tilt8-frames
+```
+
+This rewrites the build's `plan.json` and `simulations.json` only, and running it again changes nothing.
+
 The shards themselves are described in [Design](design.md#format).

@@ -65,13 +65,25 @@ A batch is a nested dict of numpy arrays, every leaf with the sample as its lead
 |---|---|---|
 | `temperature` | float32 | Simulation temperature in K. |
 | `frame` | int32 | The frame's index in its simulation's trajectory (ReplixDB: within its replica, counted from the start, burn-in included). |
-| `simulation_cfg_idx` | int16 | The force field and settings the frame was simulated with (`md_dataloaders.simulation_cfgs.SIMULATION_CFGS`). |
+| `simulation_cfg_idx` | int16 | The force field and settings the frame was simulated with, an index into `md_dataloaders.simulation_cfgs.SIMULATION_CFGS` (below). |
 | `com_r0_nm` | float32 | Radius of a dimer's centre-of-mass restraint in nm. 0 without one (a monomer). |
 | `num_chains` | int32 | The system's chain count: 1 or 2. |
 | `noise_scale` | float32 | Only with `atom_noise_max_nm`: the scale of the coordinate noise in nm. |
 | `box_fallback` | bool | Only with `box_constraint`: True on a frame that fit no rotation into the box (see below). |
 
 Their extent over a source's sets, for a model to check its own embedding bounds against, is its `AttributeRanges` (`SOURCES[name].attribute_ranges`: `temperature_k`, `frame_max`, `com_r0_max_nm`, `max_chains`; declared, not checked by the build), and its sets' largest frames its `SetSizes` (`SOURCES[name].set_sizes[set]`: `max_atoms`, `max_residues`, for padding). `simulation_cfg_idx` is below `len(SIMULATION_CFGS)` and `num_chains` at most `md_dataloaders.permutations.by_residue.MAX_CHAINS` in every source.
+
+`SIMULATION_CFGS` names the simulation configurations, and `simulation_cfg_idx` is an entry's index. It is append only, so an index keeps its meaning:
+
+| Index | Name | Simulated with |
+|---|---|---|
+| 0 | `manypeptides` | ManyPeptidesMD: ff14SB with OBC1 implicit solvent, 310 K. |
+| 1 | `replixdb-ff14sbonlysc-short` | ReplixDB force field `ff14sbonlysc`, systems of up to 24 amino acids. |
+| 2 | `replixdb-gb99dms-short` | ReplixDB force field `gb99dms`, up to 24 amino acids. |
+| 3 | `replixdb-ff14sbonlysc-long` | ReplixDB `ff14sbonlysc`, over 24 amino acids. |
+| 4 | `replixdb-gb99dms-long` | ReplixDB `gb99dms`, over 24 amino acids. |
+
+A ReplixDB configuration is `replixdb-<forcefield>-<protocol>`. Systems of more than 24 amino acids (over all their chains) ran the `long` protocol: twice the run, with frames saved half as often. The potential is the same as the `short` one's, but the same `frame` index is twice the simulated time.
 
 The following are optional, each enabled by a `transform` setting and documented on its own page:
 
